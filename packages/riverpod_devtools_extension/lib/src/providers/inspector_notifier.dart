@@ -444,19 +444,56 @@ class InspectorNotifier extends ChangeNotifier {
   /// index that is rebuilt only when the provider map changes (the naive
   /// scan was O(providers × dependencies) on every detail-panel rebuild).
   List<String> getUsedBy(String providerName) =>
-      (_usedByIndex ??= _computeUsedByIndex())[providerName] ?? const [];
+      (_usedByIndex ??= _computeUsedByIndex())[definitionOf(providerName)] ??
+      const [];
+
+  /// The definition behind a provider: its family for a family instance.
+  /// Static dependencies (and so the graph) are per definition.
+  String definitionOf(String providerName) =>
+      _state.providers[providerName]?.family ?? providerName;
+
+  /// The providers seen for [definition] (a family's instances).
+  List<String> instancesOf(String definition) => [
+        for (final entry in _state.providers.entries)
+          if ((entry.value.family ?? entry.key) == definition) entry.key,
+      ];
+
+  /// Selects every instance of [definition], with the same click semantics
+  /// as a single provider: a plain click replaces the selection (or clears it
+  /// if exactly those are selected), [additive] adds or removes them.
+  void selectDefinition(String definition, {bool additive = false}) {
+    final instances = instancesOf(definition);
+    final names = (instances.isEmpty ? [definition] : instances).toSet();
+    final current = _state.selectedProviderNames;
+    final Set<String> next;
+    if (additive) {
+      next = names.every(current.contains)
+          ? current.difference(names)
+          : {...current, ...names};
+    } else if (current.length == names.length && current.containsAll(names)) {
+      next = {};
+    } else {
+      next = names;
+    }
+    final active = next.contains(_state.activeTabProviderName)
+        ? _state.activeTabProviderName
+        : (next.isEmpty ? null : next.first);
+    _setState(_state.copyWith(
+      selectedProviderNames: next,
+      activeTabProviderName: active,
+    ));
+    notifyListeners();
+  }
 
   Map<String, List<String>> _computeUsedByIndex() {
     final index = <String, List<String>>{};
     for (final entry in _state.providers.entries) {
+      final dependent = entry.value.family ?? entry.key;
       for (final dependency in entry.value.dependencies) {
         final dependents = index[dependency] ??= [];
-        // A provider may list the same dependency several times (e.g. watch
-        // + read of the same provider); additions for one provider are
-        // contiguous, so checking the last element is enough to dedupe.
-        if (dependents.isEmpty || dependents.last != entry.key) {
-          dependents.add(entry.key);
-        }
+        // The same dependency can be listed twice, and a family's instances
+        // all report the same ones.
+        if (!dependents.contains(dependent)) dependents.add(dependent);
       }
     }
     return index;

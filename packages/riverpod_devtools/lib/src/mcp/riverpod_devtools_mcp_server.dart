@@ -188,7 +188,8 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
         'Provider dependency graph: nodes (with runtime status) and directed '
         'edges dependent → dependency, each with its kind (watch/read/'
         'listen). Answers "what does X depend on" / "what rebuilds when X '
-        'changes". Edges come from static analysis, so the app must have '
+        'changes". A family is one node ("instances" counts the live ones). '
+        'Edges come from static analysis, so the app must have '
         'loaded riverpod_dependencies.json (dart run riverpod_devtools:'
         'analyze).',
     inputSchema: Schema.object(
@@ -198,7 +199,8 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
         'provider': Schema.string(
           description:
               'Focus: restrict to this provider plus its transitive '
-              'dependencies and dependents.',
+              'dependencies and dependents. A family instance such as '
+              'fam(1) focuses its family.',
         ),
       },
     ),

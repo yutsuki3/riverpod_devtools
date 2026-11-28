@@ -75,5 +75,20 @@ void main() {
       expect(tracker.triggersFor('x', ['a'], 1003), isEmpty);
       expect(tracker.triggersFor('x', ['b', 'c'], 1003), hasLength(2));
     });
+
+    test('a family instance update matches the definition (#142)', () {
+      final tracker = UpdateTriggerTracker()
+        ..recordUpdate('fam(1)', 1, 1000, definition: 'fam')
+        ..recordUpdate('fam(2)', 2, 1001, definition: 'fam');
+
+      // One entry per dependency, naming the instance that updated last.
+      expect(tracker.triggersFor('dep', ['fam'], 1002), [
+        {'provider': 'fam(2)', 'seq': 2},
+      ]);
+      // An instance is not its own trigger.
+      expect(tracker.triggersFor('fam(2)', ['fam'], 1002), [
+        {'provider': 'fam(1)', 'seq': 1},
+      ]);
+    });
   });
 }

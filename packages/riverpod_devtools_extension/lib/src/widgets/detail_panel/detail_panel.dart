@@ -516,8 +516,17 @@ class DetailPanel extends StatelessWidget {
               spacing: 5,
               runSpacing: 5,
               children: dependencies.map((name) {
-                final isSelected = state.selectedProviderNames.contains(name);
-                final isActive = state.activeTabProviderName == name;
+                // Dependencies name definitions; a family chip stands for
+                // all its instances.
+                final instances = notifier.instancesOf(name);
+                final isFamily =
+                    instances.isNotEmpty && !instances.contains(name);
+                final isSelected = isFamily
+                    ? instances.every(state.selectedProviderNames.contains)
+                    : state.selectedProviderNames.contains(name);
+                final isActive = state.activeTabProviderName != null &&
+                    notifier.definitionOf(state.activeTabProviderName!) ==
+                        name;
 
                 return Tooltip(
                   message: isActive
@@ -527,15 +536,18 @@ class DetailPanel extends StatelessWidget {
                           : 'Add $name to selection',
                   child: InkWell(
                     onTap: () {
-                      final wasNotSelected = !isSelected;
-                      if (!isSelected) {
-                        notifier.selectProvider(name);
+                      final target = isFamily ? instances.first : name;
+                      if (isSelected) {
+                        notifier.setActiveTab(target);
+                        return;
+                      }
+                      if (isFamily) {
+                        notifier.selectDefinition(name, additive: true);
+                        notifier.setActiveTab(target);
                       } else {
-                        notifier.setActiveTab(name);
+                        notifier.selectProvider(target);
                       }
-                      if (wasNotSelected) {
-                        notifier.flashProvider(name);
-                      }
+                      notifier.flashProvider(target);
                     },
                     borderRadius: BorderRadius.circular(999),
                     child: Container(

@@ -162,6 +162,7 @@ class RiverpodDevToolsHttpServer {
       'provider': provider,
       if (event['instanceId'] != null) 'instanceId': event['instanceId'],
       if (event['nameIsUnique'] == false) 'nameIsUnique': false,
+      if (event['family'] != null) 'family': event['family'],
       'providerId': event['providerId'],
       'status': status,
       'value': value,
@@ -224,12 +225,32 @@ class RiverpodDevToolsHttpServer {
   Map<String, String> get _runtimeStatuses {
     final byName = <String, String>{};
     for (final entry in _providerSnapshot.values) {
-      final name = entry['provider'] as String;
+      // Graph nodes are definitions: a family instance counts for its family.
+      final name = (entry['family'] ?? entry['provider']) as String;
       final status = entry['status'] as String;
       if (byName[name] != 'active') byName[name] = status;
     }
     return byName;
   }
+
+  /// Live family instances' display names, by family.
+  Map<String, List<String>> get _familyInstances {
+    final byFamily = <String, List<String>>{};
+    for (final entry in _providerSnapshot.values) {
+      final family = entry['family'];
+      if (family is String) {
+        (byFamily[family] ??= []).add(entry['provider'] as String);
+      }
+    }
+    return byFamily;
+  }
+
+  /// The `GET /graph` payload, optionally focused on [focus].
+  Map<String, Object?> graph({String? focus}) => buildDependencyGraph(
+        runtimeStatus: _runtimeStatuses,
+        familyInstances: _familyInstances,
+        focusProvider: focus,
+      );
 
   void clearEvents() {
     _buffer.clear();
@@ -424,11 +445,10 @@ class RiverpodDevToolsHttpServer {
         );
         await _writeJson(request, snapshot);
       } else if (request.method == 'GET' && request.uri.path == '/graph') {
-        final graph = buildDependencyGraph(
-          runtimeStatus: _runtimeStatuses,
-          focusProvider: request.uri.queryParameters['provider'],
+        await _writeJson(
+          request,
+          graph(focus: request.uri.queryParameters['provider']),
         );
-        await _writeJson(request, graph);
       } else if (request.method == 'GET' && request.uri.path == '/stats') {
         final stats = buildProviderStats(
           _buffer.toList(growable: false),

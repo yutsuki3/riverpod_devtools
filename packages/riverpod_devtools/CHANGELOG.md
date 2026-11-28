@@ -6,6 +6,13 @@
   removed the parent too. Ids are now per container and provider, and never
   repeat across observers. A command by name picks the only live instance, so a
   discarded child scope no longer makes it ambiguous.
+- **Fix: families work in the dependency graph.** A family was shown as a
+  `fam` node with the edges plus one disconnected `fam(1)` node per instance,
+  and its updates never appeared in `triggeredBy`. `get_dependency_graph` and
+  the Graph view now have one node per family, with the number of instances
+  (`instances`, `fam ×2`); focusing `fam(1)` focuses `fam`. `triggeredBy`
+  names the instance that changed. For a family this is a weaker guess, since
+  static analysis cannot know which instance a dependent watches.
 
 ## 1.3.1
 

@@ -12,6 +12,7 @@ class RiverpodDevToolsHttpServer {
   void clearEvents() {}
   List<Map<String, Object?>> providerSnapshot({String? provider}) => const [];
   int? get oldestSeq => null;
+  Map<String, Object?> graph({String? focus}) => const {};
   List<Map<String, Object?>> eventsFor({
     String? provider,
     String? type,
