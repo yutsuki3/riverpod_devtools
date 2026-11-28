@@ -1,14 +1,19 @@
-## Unreleased
+## 1.2.1
 
-- **DevTools: the event log tells a recompute from a removal.** A disposal that
-  only reset the provider's state (a dependency changed, or Invalidate /
-  Refresh) was listed as `DISPOSED` like a real removal. It now reads `RESET`,
-  "state reset — still alive". The "Provider Name Mismatch" hint also says to
-  give hand-written providers a `name:`.
-- **Docs: hand-written providers need `name:`.** Riverpod only knows a provider
-  by its `name` at runtime, so an unnamed one shows up as its type and never
-  matches the analyzer's data. Getting started now says so, and the
-  TROUBLESHOOTING example that implied the variable name was enough is fixed.
+- **Fix: the analyzer names `@riverpod` providers the way riverpod_generator
+  does.** riverpod_generator 3.0+ strips a trailing `Notifier`
+  (`CounterNotifier` -> `counterProvider`), but the analyzer recorded
+  `counterNotifierProvider`, so those providers showed "Provider Name Mismatch"
+  and had no dependency data. The analyzer now reads the generator version from
+  `pubspec.lock` and its naming options (`provider_name_prefix` / `_suffix`,
+  the family variants, `provider_name_strip_pattern`) from `build.yaml`, and
+  honors `@Riverpod(name: ...)`. Re-run `dart run riverpod_devtools:analyze`.
+- **Fix: the analyzer records the right provider for `.notifier`, `.future`
+  and family calls.** `ref.watch(counterProvider.notifier)` was recorded as a
+  dependency on `notifier`, `userProvider.future` as `future`, and a family call
+  such as `ref.watch(userFamily(1))` was not recorded at all. They now resolve to
+  `counterProvider`, `userProvider` and `userFamily` (import prefixes and
+  `.select(...)` still work). Re-run `dart run riverpod_devtools:analyze`.
 - **Fix: provider values are shown as they are.** A `String` value that looked
   like `Name(key: value)` was parsed into structure and lost the rest of its
   text (`'Error (code: 42)'` became `{code: 42}`), and a string or class whose
@@ -33,20 +38,15 @@
   be applied once it resumes. App discovery is bounded the same way, and when
   no app answers but a port accepted the connection, the tools say that the
   app is probably paused instead of "no app found".
-- **Fix: the analyzer names `@riverpod` providers the way riverpod_generator
-  does.** riverpod_generator 3.0+ strips a trailing `Notifier`
-  (`CounterNotifier` -> `counterProvider`), but the analyzer recorded
-  `counterNotifierProvider`, so those providers showed "Provider Name Mismatch"
-  and had no dependency data. The analyzer now reads the generator version from
-  `pubspec.lock` and its naming options (`provider_name_prefix` / `_suffix`,
-  the family variants, `provider_name_strip_pattern`) from `build.yaml`, and
-  honors `@Riverpod(name: ...)`. Re-run `dart run riverpod_devtools:analyze`.
-- **Fix: the analyzer records the right provider for `.notifier`, `.future`
-  and family calls.** `ref.watch(counterProvider.notifier)` was recorded as a
-  dependency on `notifier`, `userProvider.future` as `future`, and a family call
-  such as `ref.watch(userFamily(1))` was not recorded at all. They now resolve to
-  `counterProvider`, `userProvider` and `userFamily` (import prefixes and
-  `.select(...)` still work). Re-run `dart run riverpod_devtools:analyze`.
+- **DevTools: the event log tells a recompute from a removal.** A disposal that
+  only reset the provider's state (a dependency changed, or Invalidate /
+  Refresh) was listed as `DISPOSED` like a real removal. It now reads `RESET`,
+  "state reset — still alive". The "Provider Name Mismatch" hint also says to
+  give hand-written providers a `name:`.
+- **Docs: hand-written providers need `name:`.** Riverpod only knows a provider
+  by its `name` at runtime, so an unnamed one shows up as its type and never
+  matches the analyzer's data. Getting started now says so, and the
+  TROUBLESHOOTING example that implied the variable name was enough is fixed.
 
 ## 1.2.0
 
