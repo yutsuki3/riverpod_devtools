@@ -1,5 +1,14 @@
 ## Unreleased
 
+- **Security: the debug-mode HTTP server now refuses requests from web
+  pages.** It is bound to loopback, but a page open in a browser on the same
+  machine could still reach it: a `text/plain` POST could invalidate or set
+  provider state, and DNS rebinding could read provider values and logs. Every
+  request carrying an `Origin` header, or a `Host` other than `localhost`,
+  `127.0.0.1` or `[::1]`, now gets `403`, and `POST /commands` requires
+  `Content-Type: application/json`. The bundled MCP server, `curl`, and
+  `adb forward` / `iproxy` setups are unaffected. Debug builds only; the server
+  never starts in profile or release.
 - **Fix: a provider that recomputes is no longer shown as disposed.** Riverpod
   reports a disposal both when a provider is removed and when it merely
   recomputes, and an equal result sends no update. DevTools then showed the live
