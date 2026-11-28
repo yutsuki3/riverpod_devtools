@@ -506,10 +506,16 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
     // to the extension via the event below, which disables the buttons for
     // genuinely-disposed providers.
 
+    // `stateReset` tells consumers the element survives this disposal: an
+    // equal rebuilt value sends no later event that would revive it.
+    final isStateReset = instanceId != null && _isCommandReset(instanceId);
     _postEvent(
       'provider_disposed',
-      {..._buildProviderEventData(provider, id, instanceId)},
-      isStateReset: instanceId != null && _isCommandReset(instanceId),
+      {
+        ..._buildProviderEventData(provider, id, instanceId),
+        if (isStateReset) 'stateReset': true,
+      },
+      isStateReset: isStateReset,
     );
   }
 

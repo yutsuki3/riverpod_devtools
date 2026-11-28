@@ -316,4 +316,40 @@ void main() {
 
     expect(observer.providerSnapshotForTesting, isEmpty);
   });
+
+  testWidgets(
+      'only a command-driven disposal is posted with stateReset, so DevTools '
+      'can keep the provider active', (tester) async {
+    final observer = RiverpodDevToolsObserver();
+    final container = ProviderContainer(observers: [observer]);
+
+    final counter = NotifierProvider(CounterNotifier.new, name: 'counter');
+    container.listen(counter, (_, __) {});
+    await tester.pump(const Duration(milliseconds: 50));
+    Iterable<Object?> flags() => observer.bufferedEventsForTesting
+        .where((e) => e['type'] == 'provider_disposed')
+        .map((e) => e['stateReset']);
+
+    observer.executeCommand('invalidate', 'counter');
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(flags(), isNotEmpty);
+    expect(flags(), everyElement(isTrue));
+
+    container.dispose();
+  });
+
+  testWidgets('a real disposal carries no stateReset', (tester) async {
+    final observer = RiverpodDevToolsObserver();
+    final container = ProviderContainer(observers: [observer]);
+    addTearDown(container.dispose);
+
+    final auto = Provider.autoDispose<int>((ref) => 1, name: 'auto');
+    container.listen(auto, (_, __) {}).close();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    final disposed = observer.bufferedEventsForTesting
+        .where((e) => e['type'] == 'provider_disposed');
+    expect(disposed, isNotEmpty);
+    expect(disposed.where((e) => e.containsKey('stateReset')), isEmpty);
+  });
 }
