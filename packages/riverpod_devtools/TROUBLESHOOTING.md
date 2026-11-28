@@ -231,6 +231,27 @@ The MCP server probes `localhost:8788`–`8797` and found nothing. Check, in ord
 2. `RiverpodDevToolsObserver()` is registered in `ProviderScope(observers: [...])`.
 3. You're on a **real device or Android emulator** — those have their own network namespace, so forward the port first: `adb forward tcp:8788 tcp:8788` (Android) or `iproxy` (iOS device). Desktop apps and the iOS Simulator need no forwarding.
 
+### Direct requests to the app return `403`
+
+Since 1.2.0 the app's HTTP server refuses requests that could come from a web
+page open on the same machine. You get `403` with a one-line reason when the
+request:
+
+- carries an `Origin` header (browsers always send one — so calling the
+  endpoints from a web page or browser extension is not supported),
+- has a `Host` other than `localhost`, `127.0.0.1` or `[::1]` (any port is
+  fine, so `adb forward` / `iproxy` keep working), or
+- is `POST /commands` without `Content-Type: application/json`.
+
+The bundled MCP server and plain `curl` are not affected. For commands, send
+JSON:
+
+```bash
+curl -X POST http://127.0.0.1:8788/commands \
+  -H 'Content-Type: application/json' \
+  -d '{"action":"invalidate","provider":"counterProvider"}'
+```
+
 ### The MCP server times out on its very first launch
 
 `dart run riverpod_devtools:riverpod_devtools_mcp` compiles the server the first time it runs (~10–20 s), which can exceed an MCP client's startup timeout. Retry / restart the AI tool — subsequent launches reuse the compiled snapshot and start in well under a second. The snapshot is rebuilt after `flutter pub get` or dependency changes.

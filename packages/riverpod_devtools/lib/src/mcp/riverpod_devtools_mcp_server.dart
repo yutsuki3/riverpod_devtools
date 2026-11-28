@@ -118,7 +118,9 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
         'disposed) — state changes only, not console output. For debugging '
         'state bugs, unexpected rebuilds, or provider errors. Each event has '
         'a monotonic "seq"; updated events may carry "triggeredBy" (the '
-        'inferred dependency change that caused the rebuild). Buffer holds '
+        'inferred dependency change that caused the rebuild); a disposed '
+        'event with "stateReset": true means it only recomputed and is '
+        'still alive. Buffer holds '
         'up to 1000 events — narrow with the filters below. To follow along, '
         'poll with "sinceSeq" = the highest seq you have seen.',
     inputSchema: Schema.object(
