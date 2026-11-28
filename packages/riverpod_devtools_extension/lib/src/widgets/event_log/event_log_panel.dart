@@ -47,6 +47,8 @@ class EventLogPanel extends StatelessWidget {
             ),
             if (state.comparedEventIds.isNotEmpty)
               _CompareBar(notifier: notifier),
+            if (state.omittedEventCount > 0)
+              _OmittedEventsNote(count: state.omittedEventCount),
             Expanded(
               child: state.events.isEmpty
                   ? const EmptyState(
@@ -449,6 +451,48 @@ class _CompareToggle extends StatelessWidget {
 /// Bar shown above the event list while events are picked for diffing.
 /// Explains progress (1 of 2) and, once a pair is ready, offers to open the
 /// diff dialog.
+/// Says that the log does not reach back to the start, and how to get one
+/// that does. Without it a cut log would read as the whole history.
+class _OmittedEventsNote extends StatelessWidget {
+  final int count;
+
+  const _OmittedEventsNote({required this.count});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+        border: Border(
+          bottom: BorderSide(
+            color: theme.colorScheme.outline.withValues(alpha: 0.15),
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.history_toggle_off,
+              size: 13, color: theme.colorScheme.onSurfaceVariant),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              '$count older events were not loaded (large state). '
+              'Hot restart to record from the start.',
+              style: TextStyle(
+                fontSize: 10.5,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _CompareBar extends StatelessWidget {
   final InspectorNotifier notifier;
 

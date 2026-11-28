@@ -10,7 +10,11 @@
   then continues with live events, skipping any it already has. When a hot
   restart replaces the main isolate, the inspector is cleared and reloaded. It
   also subscribes again after a reconnect. With several observers (e.g. a
-  separate `ProviderContainer`), the snapshot merges all of them.
+  separate `ProviderContainer`), the snapshot merges all of them. Current
+  values are always loaded; past events are loaded newest first up to about
+  4 MB, so an app with large state does not stall when DevTools connects. The
+  event log then says how many older events were left out; hot restart to
+  record from the start. MCP log tools are not affected.
 - **Fix: DevTools Invalidate / Refresh work with several observers.** Commands
   reached only the observer created last, so the providers of any other
   container reported "unknown". They now go to the observer where the provider

@@ -31,6 +31,10 @@ class InspectorState {
   /// for the same provider). Empty when the diff picker is idle.
   final List<String> comparedEventIds;
 
+  /// Older events the app did not send when DevTools connected, because the
+  /// log was too large to transfer at once. Shown in the event log.
+  final int omittedEventCount;
+
   InspectorState({
     this.providers = const {},
     this.events = const [],
@@ -43,6 +47,7 @@ class InspectorState {
     this.rightSplitRatio = 0.375,
     this.viewMode = InspectorViewMode.inspector,
     this.comparedEventIds = const [],
+    this.omittedEventCount = 0,
   });
 
   InspectorState copyWith({
@@ -57,6 +62,7 @@ class InspectorState {
     double? rightSplitRatio,
     InspectorViewMode? viewMode,
     List<String>? comparedEventIds,
+    int? omittedEventCount,
   }) {
     return InspectorState(
       providers: providers ?? this.providers,
@@ -75,6 +81,7 @@ class InspectorState {
       rightSplitRatio: rightSplitRatio ?? this.rightSplitRatio,
       viewMode: viewMode ?? this.viewMode,
       comparedEventIds: comparedEventIds ?? this.comparedEventIds,
+      omittedEventCount: omittedEventCount ?? this.omittedEventCount,
     );
   }
 }
@@ -185,6 +192,11 @@ class InspectorNotifier extends ChangeNotifier {
   /// its events from 1, so another observer's events have lower numbers.
   final Set<String> _snapshotEventKeys = {};
 
+  /// When the app left older events out of the snapshot: the time of the
+  /// oldest one it kept. A queued live event from before it is already
+  /// reflected in the snapshot's current values.
+  int? _snapshotCutoffMs;
+
   /// Live events that arrive while the snapshot is loading.
   bool _loadingSnapshot = false;
   final List<(String, Map<String, dynamic>)> _queuedEvents = [];
@@ -230,6 +242,7 @@ class InspectorNotifier extends ChangeNotifier {
     _eventsByProvider.clear();
     _processedEventKeys.clear();
     _setState(_state.copyWith(
+      omittedEventCount: 0,
       events: const [],
       expandedEventIds: const {},
       comparedEventIds: const [],
@@ -466,12 +479,17 @@ class InspectorNotifier extends ChangeNotifier {
   void debugSeed({
     required Map<String, ProviderInfo> providers,
     required List<ProviderEvent> events,
+    int omittedEventCount = 0,
   }) {
     _eventsByProvider.clear();
     for (final event in events) {
       _eventsByProvider.putIfAbsent(event.providerName, () => []).add(event);
     }
-    _setState(_state.copyWith(providers: providers, events: events));
+    _setState(_state.copyWith(
+      providers: providers,
+      events: events,
+      omittedEventCount: omittedEventCount,
+    ));
     notifyListeners();
   }
 
@@ -491,6 +509,7 @@ class InspectorNotifier extends ChangeNotifier {
       _eventsByProvider.putIfAbsent(event.providerName, () => []).add(event);
     }
     _setState(_state.copyWith(
+      omittedEventCount: 0,
       providers: session.providers,
       events: session.events,
       selectedProviderNames: const {},
@@ -660,10 +679,21 @@ class InspectorNotifier extends ChangeNotifier {
     _loadingSnapshot = false;
     final queued = List.of(_queuedEvents);
     _queuedEvents.clear();
+    final cutoff = _snapshotCutoffMs;
+    _snapshotCutoffMs = null;
     for (final (kind, data) in queued) {
+      final timestamp = data['timestamp'];
+      if (cutoff != null && timestamp is int && timestamp < cutoff) continue;
       _applyIfNew(kind, data);
     }
   }
+
+  /// The state [_loadSnapshot] is in while waiting for the app.
+  @visibleForTesting
+  void beginSnapshotForTesting() => _loadingSnapshot = true;
+
+  @visibleForTesting
+  void endSnapshotForTesting() => _drainQueuedEvents();
 
   /// A live `riverpod:*` event: queued while the snapshot loads, otherwise
   /// applied unless the snapshot already included it.
@@ -690,8 +720,10 @@ class InspectorNotifier extends ChangeNotifier {
   }
 
   /// Loads the app's snapshot (`ext.riverpod_devtools.snapshot`): replays
-  /// its buffered events in the order given, then adds the live providers whose
-  /// events were already evicted — without inventing log entries for them.
+  /// the events it sent in the order given, then sets each live provider to
+  /// the app's current state — without inventing log entries. The log alone
+  /// can be incomplete (evicted or left out), so it must not have the last
+  /// word.
   @visibleForTesting
   void applySnapshot(Map<String, dynamic> snapshot) {
     // Already oldest first: the app merges its observers' logs, whose `seq`
@@ -712,14 +744,19 @@ class InspectorNotifier extends ChangeNotifier {
     for (final raw in snapshot['providers'] as List? ?? const []) {
       if (raw is! Map) continue;
       final entry = Map<String, dynamic>.from(raw);
-      final name = entry['provider'];
-      if (name is! String) continue;
-      final known = _state.providers[name];
-      if (known != null && known.status == ProviderStatus.active) continue;
+      if (entry['provider'] is! String) continue;
       handleExtensionEvent('riverpod:provider_added', entry, record: false);
       if (entry['status'] == 'failed' && entry['error'] is Map) {
         handleExtensionEvent('riverpod:provider_failed', entry, record: false);
       }
+    }
+
+    final omitted = snapshot['omittedEvents'];
+    if (omitted is int && omitted > 0) {
+      final oldestKept = events.isEmpty ? null : events.first['timestamp'];
+      _snapshotCutoffMs = oldestKept is int ? oldestKept : null;
+      _setState(_state.copyWith(omittedEventCount: omitted));
+      notifyListeners();
     }
   }
 
@@ -732,7 +769,9 @@ class InspectorNotifier extends ChangeNotifier {
     _disposedProviderTimestamps.clear();
     _queuedEvents.clear();
     _snapshotEventKeys.clear();
+    _snapshotCutoffMs = null;
     _setState(_state.copyWith(
+      omittedEventCount: 0,
       providers: const {},
       events: const [],
       selectedProviderNames: const {},

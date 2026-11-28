@@ -83,8 +83,15 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
   static const _maxSnapshotSources = 8;
   bool _hasObserved = false;
 
+  /// Upper bound on the encoded size of the snapshot's events (about 4 MB for
+  /// ASCII text). The response is built in one go on the app's UI thread, so
+  /// an app with large state must not send its whole 1000-event buffer: that
+  /// was tens of megabytes. Current values travel with the providers.
+  static const _maxSnapshotEventChars = 4000000;
+
   /// All sources' providers, and their events merged oldest first. Each
-  /// observer's own events keep their order.
+  /// observer's own events keep their order. Only the newest events within
+  /// [_maxSnapshotEventChars] are included; `omittedEvents` counts the rest.
   static Map<String, Object?> _snapshotExtensionResult() {
     final providers = <Object?>[];
     final queues = <List<Map<String, Object?>>>[];
@@ -108,7 +115,19 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
       if (oldest == null) break;
       events.add(queues[oldest][next[oldest]++]);
     }
-    return {'version': 1, 'providers': providers, 'events': events};
+    var size = 0;
+    var start = events.length;
+    while (start > 0) {
+      size += jsonEncode(events[start - 1]).length + 1;
+      if (size > _maxSnapshotEventChars) break;
+      start--;
+    }
+    return {
+      'version': 1,
+      'providers': providers,
+      'events': events.sublist(start),
+      'omittedEvents': start,
+    };
   }
 
   @visibleForTesting
