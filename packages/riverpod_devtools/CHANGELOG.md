@@ -11,6 +11,10 @@
   restart replaces the main isolate, the inspector is cleared and reloaded. It
   also subscribes again after a reconnect. With several observers (e.g. a
   separate `ProviderContainer`), the snapshot merges all of them.
+- **Fix: DevTools Invalidate / Refresh work with several observers.** Commands
+  reached only the observer created last, so the providers of any other
+  container reported "unknown". They now go to the observer where the provider
+  is live; a name live in more than one container is refused as ambiguous.
 
 ## 1.2.1
 
