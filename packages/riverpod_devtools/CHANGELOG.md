@@ -1,5 +1,10 @@
 ## Unreleased
 
+- **DevTools: "Copy for AI" says how to fix a failed dependency load.** When
+  `riverpod_dependencies.json` failed to load, the brief gave only the parse
+  error, unlike the other "unavailable" cases. It now also says to regenerate
+  the file with `dart run riverpod_devtools:analyze` and hot-restart, matching
+  the in-app hint.
 - **Fix: package is now WASM / Web compatible on pub.dev.** The observer imported
   `package:flutter_riverpod`, which pulls in `flutter_test` → `dart:io` and made
   pana mark the package as not Web/WASM compatible. It now imports
