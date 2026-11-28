@@ -55,6 +55,107 @@ void main() {
           notifier.state.providers['doubled']!.status, ProviderStatus.disposed);
     });
 
+    group('resync (#147)', () {
+      Map<String, dynamic> event(
+        String type,
+        int seq,
+        String provider, [
+        Map<String, dynamic> extra = const {},
+      ]) =>
+          {
+            'type': type,
+            'seq': seq,
+            'provider': provider,
+            'providerId': provider,
+            ...extra,
+          };
+      Map<String, dynamic> intValue(int v) => {'type': 'int', 'string': '$v'};
+
+      Map<String, dynamic> snapshot() => {
+            'version': 1,
+            'events': [
+              event('provider_added', 1, 'a', {'value': intValue(1)}),
+              event('provider_updated', 2, 'a', {
+                'previousValue': intValue(1),
+                'newValue': intValue(2),
+              }),
+            ],
+            'providers': [
+              {
+                'provider': 'a',
+                'providerId': 'a',
+                'status': 'active',
+                'value': intValue(2),
+                'seq': 2,
+              },
+              // Its events were evicted from the app's buffer.
+              {
+                'provider': 'old',
+                'providerId': 'old',
+                'status': 'failed',
+                'value': intValue(9),
+                'error': {'type': 'StateError', 'message': 'boom'},
+                'dependencies': ['a'],
+                'dependenciesSource': 'static',
+                'seq': 0,
+              },
+            ],
+          };
+
+      test('a snapshot restores providers and the event log', () {
+        notifier.applySnapshot(snapshot());
+
+        final providers = notifier.state.providers;
+        expect(providers.keys, unorderedEquals(['a', 'old']));
+        expect(providers['a']!.value['string'], '2');
+        expect(notifier.state.events.map((e) => e.seq), [2, 1]);
+
+        // A provider known only from the snapshot gets no invented event.
+        final old = providers['old']!;
+        expect(old.status, ProviderStatus.active);
+        expect(old.lastError?['message'], 'boom');
+        expect(old.dependencies, ['a']);
+        expect(old.dependenciesSource, DependencySource.static);
+        expect(notifier.state.events.where((e) => e.providerName == 'old'),
+            isEmpty);
+      });
+
+      test('live events already covered by the snapshot are skipped', () {
+        notifier.applySnapshot(snapshot());
+
+        notifier.receiveLiveEvent('riverpod:provider_updated', event(
+          'provider_updated', 2, 'a',
+          {'previousValue': intValue(1), 'newValue': intValue(2)},
+        ));
+        expect(notifier.state.events, hasLength(2));
+
+        notifier.receiveLiveEvent('riverpod:provider_updated', event(
+          'provider_updated', 3, 'a',
+          {'previousValue': intValue(2), 'newValue': intValue(3)},
+        ));
+        expect(notifier.state.events, hasLength(3));
+        expect(notifier.state.providers['a']!.value['string'], '3');
+      });
+
+      test('a new isolate starts from an empty inspector', () {
+        notifier.applySnapshot(snapshot());
+        notifier.selectProvider('a');
+
+        notifier.resetForNewIsolate();
+
+        expect(notifier.state.providers, isEmpty);
+        expect(notifier.state.events, isEmpty);
+        expect(notifier.state.selectedProviderNames, isEmpty);
+
+        // seq restarts in the new isolate; its events must not be skipped.
+        notifier.receiveLiveEvent(
+          'riverpod:provider_added',
+          event('provider_added', 1, 'fresh', {'value': intValue(5)}),
+        );
+        expect(notifier.state.providers.keys, ['fresh']);
+      });
+    });
+
     test('initial state is empty', () {
       expect(notifier.state.providers, isEmpty);
       expect(notifier.state.events, isEmpty);

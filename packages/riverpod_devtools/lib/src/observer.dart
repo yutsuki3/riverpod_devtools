@@ -63,8 +63,79 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
       _httpServer.commandHandler = executeCommand;
       _commandTarget = this;
       _registerCommandExtension();
+      _registerSnapshotExtension();
     }
   }
+
+  /// Service extension DevTools calls on connect (and after a hot restart)
+  /// to load the providers that already exist and the buffered events, so a
+  /// late-opened DevTools is not empty until something changes (#147).
+  static const snapshotExtensionName = 'ext.riverpod_devtools.snapshot';
+
+  static bool _snapshotExtensionRegistered = false;
+
+  static void _registerSnapshotExtension() {
+    if (_snapshotExtensionRegistered) return;
+    try {
+      developer.registerExtension(snapshotExtensionName,
+          (method, parameters) async {
+        final snapshot = _commandTarget?._devToolsSnapshot() ??
+            {'version': 1, 'providers': const [], 'events': const []};
+        return developer.ServiceExtensionResponse.result(jsonEncode(snapshot));
+      });
+      _snapshotExtensionRegistered = true;
+    } catch (error) {
+      developer.log(
+        'riverpod_devtools: failed to register $snapshotExtensionName; '
+        'DevTools opened after the app started will be empty until the next '
+        'provider change.',
+        name: 'riverpod_devtools',
+        error: error,
+      );
+    }
+  }
+
+  /// The current providers (as served to MCP) and the buffered events, oldest
+  /// first, each event in the same shape as its `riverpod:*` extension event
+  /// plus its `type`.
+  Map<String, Object?> _devToolsSnapshot() {
+    // Post what can be classified now; a 2.x disposal still awaiting its
+    // rebuild stays pending (forcing it would report a live provider removed).
+    _flushPendingDisposals();
+    return {
+      'version': 1,
+      'providers': [
+        for (final entry in _httpServer.providerSnapshot())
+          _devToolsProviderEntry(entry),
+      ],
+      'events': _httpServer.eventsFor(),
+    };
+  }
+
+  /// A snapshot entry with the same static-dependency fields an added event
+  /// carries, so DevTools shows the right dependency state for a provider
+  /// whose own events were already evicted from the buffer.
+  Map<String, Object?> _devToolsProviderEntry(Map<String, Object?> entry) {
+    final target = _commandTargets[entry['instanceId']];
+    if (target == null) return entry;
+    final dynamic provider = target.provider;
+    final id = _identify(provider);
+    return {
+      ..._buildProviderEventData(
+        provider,
+        id,
+        entry['instanceId'] as String?,
+        numbered: false,
+      ),
+      'dependencyDetails': RiverpodDevToolsRegistry.instance
+          .getDependenciesWithDetails(id.base),
+      ...entry,
+      'timestamp': entry['lastUpdated'],
+    };
+  }
+
+  @visibleForTesting
+  Map<String, Object?> devToolsSnapshotForTesting() => _devToolsSnapshot();
 
   /// Service extension DevTools calls to run state commands
   /// (invalidate/refresh) inside the app.

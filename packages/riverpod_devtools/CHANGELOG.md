@@ -1,3 +1,16 @@
+## Unreleased
+
+- **Fix: DevTools shows what already exists when it opens late, and starts
+  over on hot restart.** The extension only saw events sent after it
+  subscribed, so opening DevTools after the app started showed an empty list
+  until something changed, and after a hot restart providers of the previous
+  run stayed listed as active. The observer now registers an
+  `ext.riverpod_devtools.snapshot` service extension (debug mode); on connect
+  the extension loads the current providers and the buffered events from it,
+  then continues with live events, skipping any it already has. When a hot
+  restart replaces the main isolate, the inspector is cleared and reloaded. It
+  also subscribes again after a reconnect.
+
 ## 1.2.1
 
 - **Fix: the analyzer names `@riverpod` providers the way riverpod_generator
