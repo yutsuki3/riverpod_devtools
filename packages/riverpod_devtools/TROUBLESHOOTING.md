@@ -190,7 +190,9 @@
 
 1. Verify observer is in ProviderScope
 2. Ensure app is in debug mode. Since 1.3.0, DevTools opened after the app
-   started loads the existing providers and recent events from the app; in
+   started loads the existing providers and recent events from the app (with
+   large state only the newest events, up to about 4 MB — the event log says
+   how many were left out); in
    profile mode (or with an older `riverpod_devtools` in the app) it can only
    show what happens after it opens, so trigger provider interactions
    (navigate, tap buttons) or hot restart

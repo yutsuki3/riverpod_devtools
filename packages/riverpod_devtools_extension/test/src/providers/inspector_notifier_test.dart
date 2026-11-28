@@ -165,6 +165,70 @@ void main() {
         expect(notifier.state.providers.keys, contains('second'));
       });
 
+      test('current state from the app wins over what the log implies', () {
+        // The provider's added/updated events were evicted: only a failure
+        // is left, which carries no value.
+        notifier.applySnapshot({
+          'events': [
+            event('provider_failed', 1500, 'p', {
+              'error': {'type': 'E', 'message': 'boom'},
+            }),
+          ],
+          'providers': [
+            {
+              'provider': 'p',
+              'providerId': 'p',
+              'status': 'failed',
+              'value': intValue(42),
+              'error': {'type': 'E', 'message': 'boom'},
+              'dependencies': ['a'],
+              'dependenciesSource': 'static',
+            },
+          ],
+        });
+
+        final p = notifier.state.providers['p']!;
+        expect(p.value['string'], '42');
+        expect(p.lastError?['message'], 'boom');
+        expect(p.dependencies, ['a']);
+        expect(notifier.state.events, hasLength(1));
+      });
+
+      test('remembers how many older events the app left out', () {
+        notifier.applySnapshot({...snapshot(), 'omittedEvents': 850});
+        expect(notifier.state.omittedEventCount, 850);
+
+        notifier.clearEvents();
+        expect(notifier.state.omittedEventCount, 0);
+
+        notifier.applySnapshot({...snapshot(), 'omittedEvents': 3});
+        notifier.resetForNewIsolate();
+        expect(notifier.state.omittedEventCount, 0);
+      });
+
+      test('a live event older than an omitted-from cut is not replayed', () {
+        // It happened before everything the snapshot kept, so applying it
+        // after the snapshot would put back an old value.
+        notifier.beginSnapshotForTesting();
+        notifier.receiveLiveEvent(
+          'riverpod:provider_updated',
+          event('provider_updated', 1, 'a',
+              {'newValue': intValue(-1), 'timestamp': 10}),
+        );
+        notifier.applySnapshot({
+          'omittedEvents': 5,
+          'events': [
+            event('provider_updated', 9, 'a',
+                {'newValue': intValue(9), 'timestamp': 90}),
+          ],
+          'providers': const [],
+        });
+        notifier.endSnapshotForTesting();
+
+        expect(notifier.state.providers['a']!.value['string'], '9');
+        expect(notifier.state.events, hasLength(1));
+      });
+
       test('a new isolate starts from an empty inspector', () {
         notifier.applySnapshot(snapshot());
         notifier.selectProvider('a');

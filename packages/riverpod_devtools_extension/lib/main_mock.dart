@@ -490,8 +490,14 @@ class _MockAppState extends State<_MockApp> {
     };
 
     // The mock harness is the one legitimate non-test consumer.
+    // `?omitted=850` shows the note for older events the app did not send.
     // ignore: invalid_use_of_visible_for_testing_member
-    _notifier.debugSeed(providers: providers, events: events);
+    _notifier.debugSeed(
+      providers: providers,
+      events: events,
+      omittedEventCount:
+          int.tryParse(Uri.base.queryParameters['omitted'] ?? '') ?? 0,
+    );
 
     final select = Uri.base.queryParameters['select'];
     if (select != null && providers.containsKey(select)) {
