@@ -47,6 +47,10 @@
   by its `name` at runtime, so an unnamed one shows up as its type and never
   matches the analyzer's data. Getting started now says so, and the
   TROUBLESHOOTING example that implied the variable name was enough is fixed.
+  MCP.md and TROUBLESHOOTING also describe the value size limits (`lossy`,
+  the `toJson()` markers) and the "did not answer / probably paused" errors,
+  and TROUBLESHOOTING no longer claims that dependencies inside a hand-written
+  `Notifier` class are detected (tracked in #141).
 
 ## 1.2.0
 

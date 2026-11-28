@@ -58,9 +58,14 @@
    ```
 
 3. The analyzer detects dependencies in:
-   - Provider callbacks: `Provider((ref) => ref.watch(...))`
-   - Notifier classes: `class MyNotifier extends Notifier { ... }`
-   - All standard provider types (Provider, StateProvider, FutureProvider, etc.)
+   - Provider callbacks: `Provider((ref) => ref.watch(...))`, for all standard
+     provider types (Provider, StateProvider, FutureProvider, etc.)
+   - `@riverpod` functions and classes (anywhere in the class body)
+
+   Not detected yet ([#141](https://github.com/yutsuki3/riverpod_devtools/issues/141)):
+   `ref.watch` inside a hand-written `Notifier` class used as
+   `NotifierProvider(MyNotifier.new)` (the provider is listed with no
+   dependencies), and providers declared as `static` class fields.
 
 ### Dependencies not showing in DevTools ("Static Analysis Required")
 
@@ -240,6 +245,22 @@ The MCP server probes `localhost:8788`–`8797` and found nothing. Check, in ord
 1. The Flutter app is running in **debug mode** (`flutter run`). The HTTP endpoint never starts in profile/release builds, and not on web.
 2. `RiverpodDevToolsObserver()` is registered in `ProviderScope(observers: [...])`.
 3. You're on a **real device or Android emulator** — those have their own network namespace, so forward the port first: `adb forward tcp:8788 tcp:8788` (Android) or `iproxy` (iOS device). Desktop apps and the iOS Simulator need no forwarding.
+
+### AI tool says the app did not answer, or is probably paused
+
+Since 1.2.1 every MCP request to the app is bounded. You get one of:
+
+- *"The Flutter app on port 8788 accepted the connection but did not answer
+  within 10s"* — when the tool targeted that port.
+- *"Port(s) 8788 accepted the connection but did not answer"* — when the tool
+  was looking for the app (no `port` given).
+
+Both mean something is listening but cannot reply. Almost always the app is
+**paused in the debugger** (a breakpoint, or "pause on exceptions"): resume it
+in your IDE or DevTools and retry. For `invalidate_provider` /
+`set_provider_value`, the command may still be applied once the app resumes —
+check `get_provider_state` before sending it again. If the app is not paused,
+another program may be holding the port.
 
 ### Direct requests to the app return `403`
 
