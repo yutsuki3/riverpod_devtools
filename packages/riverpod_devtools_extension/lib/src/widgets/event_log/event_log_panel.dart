@@ -130,25 +130,30 @@ class _EventTile extends StatelessWidget {
 
     final semanticColor = getEventColor(event.type, isDark);
 
+    // A disposal from a recompute leaves the provider alive: say so, rather
+    // than show it like a removal.
+    final isReset = event.type == EventType.disposed && event.isStateReset;
+
     final icon = switch (event.type) {
       EventType.added => Icons.add_circle_outline,
       EventType.updated => Icons.change_circle_outlined,
       EventType.failed => Icons.error_outline,
-      EventType.disposed => Icons.remove_circle_outline,
+      EventType.disposed =>
+        isReset ? Icons.restart_alt : Icons.remove_circle_outline,
     };
 
     final typeLabel = switch (event.type) {
       EventType.added => 'ADDED',
       EventType.updated => 'UPDATED',
       EventType.failed => 'FAILED',
-      EventType.disposed => 'DISPOSED',
+      EventType.disposed => isReset ? 'RESET' : 'DISPOSED',
     };
 
     final isExpanded = state.expandedEventIds.contains(event.id);
 
     String summarySubtitle;
     if (event.type == EventType.disposed) {
-      summarySubtitle = 'disposed';
+      summarySubtitle = isReset ? 'state reset — still alive' : 'disposed';
     } else if (event.type == EventType.updated) {
       summarySubtitle =
           '${event.getPreviousValueString()} → ${event.getValueString()}';
