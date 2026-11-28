@@ -1,4 +1,4 @@
-## Unreleased
+## 1.3.0
 
 - **Fix: DevTools shows what already exists when it opens late, and starts
   over on hot restart.** The extension only saw events sent after it
