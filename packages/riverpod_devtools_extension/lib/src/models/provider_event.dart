@@ -33,8 +33,9 @@ class ProviderEvent {
   /// `message`, and `stackTrace` strings. Null for other event types.
   final Map<String, dynamic>? error;
 
-  /// True for an [EventType.disposed] caused by invalidate / refresh: the
-  /// provider's state was reset, but the provider itself stays alive.
+  /// True for an [EventType.disposed] caused by a recompute (a dependency
+  /// change, invalidate or refresh): the state was reset, but the provider
+  /// itself stays alive.
   final bool isStateReset;
 
   /// Unique ID for this event (used for expansion state tracking and

@@ -152,7 +152,7 @@ Map<String, Object?> compactEvent(Map<Object?, Object?> event) {
     case 'failed':
       out['error'] = _compactError(event['error']);
     case 'disposed':
-      // Without this an invalidate / refresh reads as the provider going away.
+      // Without this a recompute reads as the provider going away.
       if (event['stateReset'] == true) out['stateReset'] = true;
     default:
       // Unknown kind: keep whatever value-ish fields exist, compacted.
