@@ -8,6 +8,44 @@ import 'mcp_constants.dart';
 import 'provider_stats.dart';
 import 'utils/coerce_int.dart';
 
+/// Why a request must be refused before any handler runs, or null to serve
+/// it. The server is bound to loopback, but a web page open in a browser on
+/// the same machine can still reach it: browsers send an `Origin` header,
+/// and a DNS-rebinding page arrives under its own host name. The bundled MCP
+/// server and `curl` send neither. `adb forward` / `iproxy` keep the host as
+/// `localhost` / `127.0.0.1`, so any port is accepted.
+String? requestRejection({
+  required String method,
+  required String path,
+  required String? host,
+  required String? origin,
+  required String? contentType,
+}) {
+  if (origin != null) return 'Requests from a browser origin are not accepted.';
+  if (host == null) return 'Missing Host header.';
+  if (!_isLoopbackHost(host)) return 'Host "$host" is not a loopback address.';
+  if (method == 'POST' && path == '/commands') {
+    final mime = contentType?.split(';').first.trim().toLowerCase();
+    if (mime != 'application/json') {
+      return 'POST /commands requires Content-Type: application/json.';
+    }
+  }
+  return null;
+}
+
+bool _isLoopbackHost(String host) {
+  var name = host.trim().toLowerCase();
+  if (name.startsWith('[')) {
+    final end = name.indexOf(']');
+    if (end < 0) return false;
+    name = name.substring(1, end);
+  } else {
+    final colon = name.lastIndexOf(':');
+    if (colon >= 0) name = name.substring(0, colon);
+  }
+  return name == 'localhost' || name == '127.0.0.1' || name == '::1';
+}
+
 class RiverpodDevToolsHttpServer {
   RiverpodDevToolsHttpServer({int maxBufferSize = 1000})
     : _maxBufferSize = maxBufferSize;
@@ -265,6 +303,20 @@ class RiverpodDevToolsHttpServer {
 
   Future<void> _handleRequest(HttpRequest request) async {
     try {
+      final rejection = requestRejection(
+        method: request.method,
+        path: request.uri.path,
+        host: request.headers.value(HttpHeaders.hostHeader),
+        origin: request.headers.value('origin'),
+        contentType: request.headers.value(HttpHeaders.contentTypeHeader),
+      );
+      if (rejection != null) {
+        request.response
+          ..statusCode = HttpStatus.forbidden
+          ..write(rejection);
+        await request.response.close();
+        return;
+      }
       if (request.method == 'GET' && request.uri.path == '/ping') {
         // Lightweight discovery endpoint: the MCP server probes every port
         // in the range and uses this to tell instances apart.
