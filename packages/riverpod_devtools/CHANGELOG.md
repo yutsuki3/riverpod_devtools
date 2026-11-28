@@ -1,4 +1,4 @@
-## Unreleased
+## 1.4.0
 
 **Re-run `dart run riverpod_devtools:analyze` after upgrading** to get the
 dependencies it missed before.
