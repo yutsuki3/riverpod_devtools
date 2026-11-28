@@ -36,12 +36,22 @@ Map<String, Object?> buildProviderStats(
 }) {
   final effectiveNow = now ?? DateTime.now();
 
-  final byProvider = <String, List<Map<String, Object?>>>{};
+  // Grouped per instance, not per name: providers can share a name (see
+  // `instanceId` in the observer). The extension's copy does the same.
+  final byProvider = <(String, String?), List<Map<String, Object?>>>{};
+  final instancesPerName = <String, Set<String?>>{};
   for (final event in events) {
     final name = event['provider'];
     if (name is! String) continue;
-    if (provider != null && provider.isNotEmpty && name != provider) continue;
-    byProvider.putIfAbsent(name, () => []).add(event);
+    final instanceId = event['instanceId'] as String?;
+    (instancesPerName[name] ??= {}).add(instanceId);
+    if (provider != null &&
+        provider.isNotEmpty &&
+        name != provider &&
+        instanceId != provider) {
+      continue;
+    }
+    byProvider.putIfAbsent((name, instanceId), () => []).add(event);
   }
 
   final stats = <Map<String, Object?>>[];
@@ -113,8 +123,11 @@ Map<String, Object?> buildProviderStats(
     }
 
     final updatesPerSecond = recentUpdates / kRecentUpdateWindow.inSeconds;
+    final (name, instanceId) = entry.key;
     stats.add({
-      'provider': entry.key,
+      'provider': name,
+      // Only needed to tell instances apart.
+      if (instancesPerName[name]!.length > 1) 'instanceId': instanceId,
       'totalUpdateCount': totalUpdates,
       'recentUpdateCount': recentUpdates,
       'updatesPerSecond': updatesPerSecond,
@@ -130,7 +143,9 @@ Map<String, Object?> buildProviderStats(
   }
 
   stats.sort(
-    (a, b) => (a['provider'] as String).compareTo(b['provider'] as String),
+    (a, b) => '${a['provider']} ${a['instanceId']}'.compareTo(
+      '${b['provider']} ${b['instanceId']}',
+    ),
   );
   return {'providers': stats, 'generatedAt': effectiveNow.toIso8601String()};
 }

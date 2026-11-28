@@ -69,6 +69,25 @@ class ProviderInfo {
   /// `1`); null for ordinary providers.
   final String? argument;
 
+  /// The app's handle for this instance (one provider in one container),
+  /// which commands target. Null for sessions exported before it was kept.
+  final String? instanceId;
+
+  /// The app's name for the provider when [name] had to differ from it:
+  /// providers sharing a name are listed as `name`, `name #2`, …
+  final String? baseName;
+
+  /// The name the app (and the MCP tools) use.
+  String get appName => baseName ?? name;
+
+  /// What static dependencies refer to: shared by a family's instances and
+  /// by same-named providers.
+  String get definition => family ?? appName;
+
+  /// ` #2` for the second provider of a name, otherwise empty.
+  String get instanceSuffix =>
+      baseName == null ? '' : name.substring(baseName!.length);
+
   ProviderInfo({
     required this.id,
     required this.name,
@@ -83,6 +102,8 @@ class ProviderInfo {
     this.dependencyDetails = const [],
     this.family,
     this.argument,
+    this.instanceId,
+    this.baseName,
   });
 
   String? _valueStringCache;

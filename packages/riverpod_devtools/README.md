@@ -117,6 +117,9 @@ See [MCP.md](MCP.md) for setup — it takes one `.mcp.json` entry.
     **Provider Name Mismatch**. `@riverpod` providers are named by the
     generator and need nothing.
 
+    Providers that do share a name (such as one overridden in a child
+    `ProviderScope`) are tracked separately and listed as `name`, `name #2`.
+
 ## Usage
 
 1.  Run your Flutter app.

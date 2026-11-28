@@ -134,7 +134,9 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
           minimum: 1,
         ),
         'provider': Schema.string(
-          description: 'Only this provider name (e.g. "counterProvider").',
+          description:
+              'Only this provider: a name (e.g. "counterProvider") or an '
+              'instanceId.',
         ),
         'type': Schema.string(
           description:
@@ -212,7 +214,9 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
     description:
         'Aggregated per-provider health from the event log: update count + '
         'rate, async load duration (min/avg/max), dispose→recreate churn, '
-        'and high-frequency / slow-loading warning flags. Answers "which '
+        'and high-frequency / slow-loading warning flags. Providers sharing a '
+        'name are counted separately (told apart by "instanceId"). '
+        'Answers "which '
         'provider rebuilds too much?" or "is anything loading slowly?" '
         'without scanning the log yourself.',
     inputSchema: Schema.object(
@@ -220,7 +224,9 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
         'port': _portProperty,
         'view': _statsViewProperty,
         'provider': Schema.string(
-          description: 'Only this provider name (e.g. "counterProvider").',
+          description:
+              'Only this provider: a name (e.g. "counterProvider") or an '
+              'instanceId.',
         ),
       },
     ),

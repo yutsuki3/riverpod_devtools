@@ -301,6 +301,14 @@ class _MockAppState extends State<_MockApp> {
       cartUpdateA,
       ProviderEvent(
         type: EventType.added,
+        providerId: '1b',
+        providerName: 'counterProvider #2',
+        value: intValue(100),
+        timestamp: at(71),
+        seq: 148,
+      ),
+      ProviderEvent(
+        type: EventType.added,
         providerId: '14',
         providerName: 'cartProvider',
         value: const {'type': 'Cart', 'itemCount': 1, 'total': 19.0},
@@ -321,6 +329,18 @@ class _MockAppState extends State<_MockApp> {
         id: '1',
         name: 'counterProvider',
         value: intValue(3),
+        status: ProviderStatus.active,
+        dependenciesSource: DependencySource.static,
+        dependenciesLoadedAt: at(63),
+      ),
+      // A second instance of counterProvider (a child scope's override):
+      // listed separately as `#2`.
+      'counterProvider #2': ProviderInfo(
+        id: '1b',
+        instanceId: 'p21',
+        baseName: 'counterProvider',
+        name: 'counterProvider #2',
+        value: intValue(100),
         status: ProviderStatus.active,
         dependenciesSource: DependencySource.static,
         dependenciesLoadedAt: at(63),

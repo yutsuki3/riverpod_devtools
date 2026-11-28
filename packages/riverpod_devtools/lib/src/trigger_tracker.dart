@@ -32,7 +32,8 @@ class UpdateTriggerTracker {
 
   /// Returns the recent updates (newest first) whose definition is in
   /// [dependencies] and that happened within [windowMs] of [nowMs], as
-  /// `{'provider': name, 'seq': seq}` maps ready for the event payload.
+  /// `{'provider': name, 'seq': seq, 'instanceId': id}` maps ready for the
+  /// event payload.
   /// Static dependencies name definitions, so any instance of a family
   /// matches; `provider` names the instance. At most one entry per definition
   /// (the most recent one) is returned. For a family this is a weaker guess:
@@ -52,7 +53,11 @@ class UpdateTriggerTracker {
       if (update.provider == providerName) continue;
       if (!dependencies.contains(update.definition)) continue;
       if (!seen.add(update.definition)) continue;
-      triggers.add({'provider': update.provider, 'seq': update.seq});
+      triggers.add({
+        'provider': update.provider,
+        'seq': update.seq,
+        if (update.instanceId != null) 'instanceId': update.instanceId,
+      });
     }
     return triggers;
   }
@@ -65,19 +70,22 @@ class UpdateTriggerTracker {
     int seq,
     int nowMs, {
     String? definition,
+    String? instanceId,
   }) {
     _recent.removeWhere((update) => nowMs - update.timeMs > windowMs);
     if (_recent.length >= capacity) _recent.removeAt(0);
-    _recent.add(
-        _RecentUpdate(providerName, definition ?? providerName, seq, nowMs));
+    _recent.add(_RecentUpdate(
+        providerName, definition ?? providerName, instanceId, seq, nowMs));
   }
 }
 
 class _RecentUpdate {
-  const _RecentUpdate(this.provider, this.definition, this.seq, this.timeMs);
+  const _RecentUpdate(
+      this.provider, this.definition, this.instanceId, this.seq, this.timeMs);
 
   final String provider;
   final String definition;
+  final String? instanceId;
   final int seq;
   final int timeMs;
 }

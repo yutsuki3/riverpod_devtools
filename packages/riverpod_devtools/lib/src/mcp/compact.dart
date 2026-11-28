@@ -194,13 +194,19 @@ List<Map<String, Object?>> compactEvents(List<Object?> events) => [
 /// happened" without reading the whole stream. Providers are ordered by
 /// total activity (most active first), then by name.
 Map<String, Object?> summarizeEvents(List<Object?> events) {
-  final byProvider = <String, _ProviderTally>{};
+  // Per instance, so providers sharing a name are not mixed.
+  final byProvider = <(String, Object?), _ProviderTally>{};
+  final instancesPerName = <String, int>{};
   var counted = 0;
   for (final raw in events) {
     if (raw is! Map) continue;
     counted++;
     final name = raw['provider']?.toString() ?? 'Unknown';
-    final tally = byProvider.putIfAbsent(name, () => _ProviderTally(name));
+    final instanceId = raw['instanceId'];
+    final tally = byProvider.putIfAbsent((name, instanceId), () {
+      instancesPerName.update(name, (n) => n + 1, ifAbsent: () => 1);
+      return _ProviderTally(name, instanceId);
+    });
     tally.record(raw);
   }
 
@@ -213,13 +219,17 @@ Map<String, Object?> summarizeEvents(List<Object?> events) {
   return {
     'eventCount': counted,
     'providerCount': providers.length,
-    'providers': [for (final p in providers) p.toJson()],
+    'providers': [
+      for (final p in providers)
+        p.toJson(shared: instancesPerName[p.name]! > 1),
+    ],
   };
 }
 
 class _ProviderTally {
-  _ProviderTally(this.name);
+  _ProviderTally(this.name, this.instanceId);
   final String name;
+  final Object? instanceId;
   int added = 0, updated = 0, failed = 0, disposed = 0;
   int _lastSeq = -1;
   Object? _lastValue;
@@ -254,8 +264,9 @@ class _ProviderTally {
     }
   }
 
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toJson({required bool shared}) => {
         'provider': name,
+        if (shared && instanceId != null) 'instanceId': instanceId,
         if (added > 0) 'added': added,
         if (updated > 0) 'updated': updated,
         if (failed > 0) 'failed': failed,
@@ -351,6 +362,7 @@ Map<String, Object?> _compactStatEntry(Map<Object?, Object?> p) {
   final loadSamples = p['loadSampleCount'];
   return {
     'provider': p['provider'],
+    if (p['instanceId'] != null) 'instanceId': p['instanceId'],
     if (total is int && total > 0) 'updates': total,
     if (p['updatesPerSecond'] is num && (p['updatesPerSecond'] as num) > 0)
       'rate': _round2(p['updatesPerSecond']),

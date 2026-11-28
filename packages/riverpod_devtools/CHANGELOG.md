@@ -6,6 +6,13 @@
   removed the parent too. Ids are now per container and provider, and never
   repeat across observers. A command by name picks the only live instance, so a
   discarded child scope no longer makes it ambiguous.
+- **Fix: providers sharing a name are no longer mixed.** DevTools lists them as
+  `name`, `name #2`, each with its own value, events, stats and commands.
+  `get_provider_stats` and the log summary count them separately, adding
+  `instanceId`, and the `provider` filter also takes an `instanceId`.
+- **Fix: a re-created `autoDispose` family instance keeps its `instanceId`**
+  instead of getting a new one each time, and two observers of one container
+  agree on ids, so a command by name no longer reads as ambiguous.
 - **Fix: families work in the dependency graph.** A family was shown as a
   `fam` node with the edges plus one disconnected `fam(1)` node per instance,
   and its updates never appeared in `triggeredBy`. `get_dependency_graph` and

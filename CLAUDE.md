@@ -106,6 +106,13 @@ change it, update all three:
 2. **MCP reshaper** — `lib/src/mcp/compact.dart`.
 3. **UI decoder** — extension `inspector_notifier.dart` (`_normalizeValue`, `_subscribeToEvents`).
 
+**Identity.** State is per instance: `instanceId` is one provider in one
+container (shared by all observers, found by `==` like Riverpod does).
+Display names can be shared, so the app and stats group by `instanceId`, and
+the extension keys everything by a label (`name`, `name #2`) that it derives
+from it. Static dependencies are per *definition* (a family, or a name), so
+the graph has one node per definition.
+
 ## Compact vs full (MCP output contract)
 
 `compact.dart` is the AI-facing reshaping layer and is purely functional /
