@@ -101,6 +101,22 @@ See [MCP.md](MCP.md) for setup — it takes one `.mcp.json` entry.
         - lib/riverpod_dependencies.json
     ```
 
+4.  Give hand-written providers a `name:` matching their variable:
+
+    ```dart
+    final counterProvider = NotifierProvider<Counter, int>(
+      Counter.new,
+      name: 'counterProvider',
+    );
+    ```
+
+    At runtime Riverpod only knows a provider by its `name`. Without one,
+    DevTools and the MCP tools show its type (`NotifierProvider<Counter, int>`),
+    several providers of the same type share that label, and it cannot be
+    matched to the analyzer's data, so its dependencies show as
+    **Provider Name Mismatch**. `@riverpod` providers are named by the
+    generator and need nothing.
+
 ## Usage
 
 1.  Run your Flutter app.

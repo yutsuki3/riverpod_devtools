@@ -1,5 +1,9 @@
 ## Unreleased
 
+- **Docs: hand-written providers need `name:`.** Riverpod only knows a provider
+  by its `name` at runtime, so an unnamed one shows up as its type and never
+  matches the analyzer's data. Getting started now says so, and the
+  TROUBLESHOOTING example that implied the variable name was enough is fixed.
 - **Fix: provider values are shown as they are.** A `String` value that looked
   like `Name(key: value)` was parsed into structure and lost the rest of its
   text (`'Error (code: 42)'` became `{code: 42}`), and a string or class whose
