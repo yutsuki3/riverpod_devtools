@@ -109,6 +109,31 @@ final b = Provider((ref) {
 
       expect(deps.single.providerName, 'counterProvider');
     });
+
+    // #140: `.notifier` / `.future` / `.stream` name the provider before them.
+    for (final (source, expected) in [
+      ('counterProvider.notifier', 'counterProvider'),
+      ('userProvider.future', 'userProvider'),
+      ('eventsProvider.stream', 'eventsProvider'),
+      ('userFamily(1)', 'userFamily'),
+      ('userFamily(1).future', 'userFamily'),
+      ('userFamily(1).select((v) => v.name)', 'userFamily'),
+      ('prefix.counterProvider.notifier', 'counterProvider'),
+      ('prefix.userFamily(1)', 'userFamily'),
+      ('prefix.userFamily(1).notifier', 'userFamily'),
+      ('counterProvider.select((v) => v.field)', 'counterProvider'),
+      ('userProvider.selectAsync((v) => v.name)', 'userProvider'),
+    ]) {
+      test('resolves $source to $expected', () {
+        final deps = _extract('''
+final b = Provider((ref) {
+  return ref.watch($source);
+});
+''');
+
+        expect(deps.single.providerName, expected);
+      });
+    }
   });
 
   group('SimpleDependencyExtractor - edge cases', () {

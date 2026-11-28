@@ -8,6 +8,12 @@
   `pubspec.lock` and its naming options (`provider_name_prefix` / `_suffix`,
   the family variants, `provider_name_strip_pattern`) from `build.yaml`, and
   honors `@Riverpod(name: ...)`. Re-run `dart run riverpod_devtools:analyze`.
+- **Fix: the analyzer records the right provider for `.notifier`, `.future`
+  and family calls.** `ref.watch(counterProvider.notifier)` was recorded as a
+  dependency on `notifier`, `userProvider.future` as `future`, and a family call
+  such as `ref.watch(userFamily(1))` was not recorded at all. They now resolve to
+  `counterProvider`, `userProvider` and `userFamily` (import prefixes and
+  `.select(...)` still work). Re-run `dart run riverpod_devtools:analyze`.
 
 ## 1.2.0
 
