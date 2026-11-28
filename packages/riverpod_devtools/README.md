@@ -11,7 +11,7 @@ A [DevTools](https://flutter.dev/devtools) extension for [Riverpod](https://rive
 
 - **AI Tool Integration (MCP)**: Let AI coding tools like Claude Code read live provider state, event logs, the dependency graph, and health stats — and drive state (invalidate/refresh a provider, or set its value) — via an optional bundled MCP server. See [MCP.md](MCP.md).
 - **Provider Graph**: Interactive dependency graph — `watch`/`read`/`listen` edges, dependency-cycle highlighting, and click-to-focus with pan/zoom — built from precise static analysis.
-- **State Inspector**: View the current state of your providers with type labels and optimized display, and invalidate/refresh them from the panel. Navigate the list from the keyboard (`↑`/`↓` move, `/` search, `Esc` clear).
+- **State Inspector**: View the current state of your providers with type labels and optimized display, and invalidate/refresh them from the panel. Navigate the list from the keyboard (`↑`/`↓` move, `/` search, `Esc` clear). Open DevTools at any time: it loads what already exists, and starts over on hot restart.
 - **Copy for AI**: One click copies a provider's status, value, error, dependencies and recent events as a short Markdown brief to paste into an AI chat.
 - **Performance Stats**: Per-provider update rate (with sparkline), async load duration, and dispose→re-create churn, with warning badges for hot or slow providers.
 - **Event Log**: Track provider lifecycle events with hierarchical grouping, sub-events, and value diffs. A recompute that keeps the provider alive is marked `RESET`, not `DISPOSED`.
@@ -52,7 +52,7 @@ See [MCP.md](MCP.md) for setup — it takes one `.mcp.json` entry.
 
     ```yaml
     dependencies:
-      riverpod_devtools: ^1.2.1
+      riverpod_devtools: ^1.3.0
       flutter_riverpod: '>=2.3.0 <4.0.0'
     ```
 
