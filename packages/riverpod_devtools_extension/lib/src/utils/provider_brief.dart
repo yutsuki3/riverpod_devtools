@@ -113,7 +113,7 @@ String _eventLine(ProviderEvent event) {
     case EventType.failed:
       buffer.write(': ${event.error?['type']}: ${event.error?['message']}');
     case EventType.disposed:
-      break;
+      if (event.isStateReset) buffer.write(' (state reset; still alive)');
   }
   if (event.triggeredBy.isNotEmpty) {
     buffer.write(

@@ -1,5 +1,12 @@
 ## Unreleased
 
+- **Fix: DevTools no longer shows a provider as "Disposed" after Invalidate /
+  Refresh.** When the rebuild yielded an equal value Riverpod sent no update,
+  so the live provider stayed greyed out with its command buttons disabled,
+  and "Copy for AI" reported it as disposed. The disposal event of a
+  command-driven reset now carries `stateReset: true`, and DevTools keeps the
+  provider active. The example app's providers now declare `name:`, so it shows
+  readable names and its dependencies.
 - **DevTools: "Copy for AI" says how to fix a failed dependency load.** When
   `riverpod_dependencies.json` failed to load, the brief gave only the parse
   error, unlike the other "unavailable" cases. It now also says to regenerate

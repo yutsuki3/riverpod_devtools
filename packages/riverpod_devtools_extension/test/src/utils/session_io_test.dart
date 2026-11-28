@@ -128,6 +128,24 @@ void main() {
       expect(failed.error!['message'], 'boom');
     });
 
+    test('round-trips the state-reset flag of a disposal', () {
+      final events = [
+        for (final isStateReset in [true, false])
+          ProviderEvent(
+            type: EventType.disposed,
+            providerId: '1',
+            providerName: 'counterProvider',
+            timestamp: DateTime(2026, 1, 1),
+            isStateReset: isStateReset,
+          ),
+      ];
+      final decoded = decodeSession(jsonDecode(jsonEncode(
+              encodeSession(providers: const {}, events: events)))
+          as Map<String, dynamic>);
+
+      expect(decoded.events.map((e) => e.isStateReset), [true, false]);
+    });
+
     test('round-trips the dependency load-error state', () {
       final providers = <String, ProviderInfo>{
         'brokenProvider': ProviderInfo(

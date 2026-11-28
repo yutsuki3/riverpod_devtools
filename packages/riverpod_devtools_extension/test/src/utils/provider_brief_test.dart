@@ -39,6 +39,26 @@ ProviderEvent _event(EventType type,
 
 void main() {
   group('buildProviderBrief', () {
+    test('does not describe a state reset as a removal', () {
+      final text = buildProviderBrief(
+        _info(),
+        usedBy: const [],
+        events: [
+          ProviderEvent(
+            type: EventType.disposed,
+            providerId: '1',
+            providerName: 'counterProvider',
+            timestamp: DateTime(2026, 1, 1, 9, 5, 7),
+            seq: 4,
+            isStateReset: true,
+          ),
+        ],
+      );
+
+      expect(
+          text, contains('- #4 09:05:07 disposed (state reset; still alive)'));
+    });
+
     test('unwraps the serializer wrappers into plain JSON', () {
       final text = buildProviderBrief(
         _info(value: {

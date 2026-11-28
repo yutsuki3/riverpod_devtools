@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod_devtools_extension/src/models/event_type.dart';
 import 'package:riverpod_devtools_extension/src/models/provider_event.dart';
+import 'package:riverpod_devtools_extension/src/models/provider_info.dart';
 import 'package:riverpod_devtools_extension/src/providers/inspector_notifier.dart';
 
 ProviderEvent _updateEvent(
@@ -28,6 +29,30 @@ void main() {
 
     tearDown(() {
       notifier.dispose();
+    });
+
+    test('a state-reset disposal is logged but keeps the provider active', () {
+      Map<String, dynamic> data(int seq, [Map<String, dynamic>? extra]) => {
+            'provider': 'doubled',
+            'providerId': 'p1',
+            'seq': seq,
+            ...?extra,
+          };
+      notifier.handleExtensionEvent(
+          'riverpod:provider_added', data(1, {'value': 6}));
+
+      notifier.handleExtensionEvent(
+          'riverpod:provider_disposed', data(2, {'stateReset': true}));
+
+      // Riverpod sends no update when the rebuild yields an equal value, so
+      // nothing later would revive a provider marked disposed here.
+      expect(notifier.state.providers['doubled']!.status, ProviderStatus.active);
+      expect(notifier.state.events.first.type, EventType.disposed);
+      expect(notifier.state.events.first.isStateReset, isTrue);
+
+      notifier.handleExtensionEvent('riverpod:provider_disposed', data(3));
+      expect(
+          notifier.state.providers['doubled']!.status, ProviderStatus.disposed);
     });
 
     test('initial state is empty', () {

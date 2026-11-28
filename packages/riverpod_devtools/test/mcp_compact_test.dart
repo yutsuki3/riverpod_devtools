@@ -124,6 +124,12 @@ void main() {
       expect(event['error'], {'type': 'HttpException', 'message': '401'});
     });
 
+    test('disposed: keeps the stateReset flag', () {
+      final event = compactEvent(
+          raw({'type': 'provider_disposed', 'stateReset': true}));
+      expect(event['stateReset'], isTrue);
+    });
+
     test('disposed: no value fields', () {
       final event = compactEvent(raw({'type': 'provider_disposed'}));
       expect(event, {

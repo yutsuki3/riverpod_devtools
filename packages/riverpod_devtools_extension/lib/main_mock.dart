@@ -147,6 +147,14 @@ class _MockAppState extends State<_MockApp> {
         timestamp: at(21),
         seq: 5,
       ),
+      // A reset by Invalidate whose rebuild was equal: still active.
+      ProviderEvent(
+        type: EventType.disposed,
+        providerId: '4',
+        providerName: 'authTokenProvider',
+        timestamp: at(30),
+        isStateReset: true,
+      ),
       ProviderEvent(
         type: EventType.disposed,
         providerId: '5',
