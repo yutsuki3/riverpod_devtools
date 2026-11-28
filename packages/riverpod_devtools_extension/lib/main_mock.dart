@@ -462,8 +462,12 @@ class _MockAppState extends State<_MockApp> {
           'coupon': 'SAVE10',
         },
         status: ProviderStatus.active,
+        // Depends on a family: the graph shows it as one `userProvider ×3`
+        // node and the dependency chip stands for all three instances.
+        dependencies: const ['userProvider'],
         dependenciesSource: DependencySource.static,
         dependenciesLoadedAt: at(63),
+        dependencyDetails: [dep('userProvider', 'watch')],
       ),
       // Demonstrates the dependency-JSON parse failure state: select this
       // provider and expand "Dependency Data Failed to Load" in the

@@ -31,22 +31,29 @@ class GraphView extends StatelessWidget {
       builder: (context, child) {
         final state = notifier.state;
 
-        final nodeNames = <String>{...state.providers.keys};
+        // One node per definition: a family's instances share it.
+        String definitionOf(ProviderInfo p) => p.family ?? p.name;
+        final nodeNames = <String>{
+          for (final provider in state.providers.values) definitionOf(provider),
+        };
         final edges = <GraphEdgeInput>[];
+        final seenEdges = <(String, String, String?)>{};
+        void addEdge(String from, String to, String? type) {
+          nodeNames.add(to);
+          if (seenEdges.add((from, to, type))) {
+            edges.add(GraphEdgeInput(from: from, to: to, type: type));
+          }
+        }
+
         for (final provider in state.providers.values) {
+          final from = definitionOf(provider);
           if (provider.dependencyDetails.isNotEmpty) {
             for (final detail in provider.dependencyDetails) {
-              nodeNames.add(detail.providerName);
-              edges.add(GraphEdgeInput(
-                from: provider.name,
-                to: detail.providerName,
-                type: detail.type,
-              ));
+              addEdge(from, detail.providerName, detail.type);
             }
           } else {
             for (final dependency in provider.dependencies) {
-              nodeNames.add(dependency);
-              edges.add(GraphEdgeInput(from: provider.name, to: dependency));
+              addEdge(from, dependency, null);
             }
           }
         }
@@ -60,8 +67,10 @@ class GraphView extends StatelessWidget {
         // (the union of each selected provider's sub-graph), so selecting
         // in any view focuses the graph and vice-versa. Null / empty means
         // "nothing selected, show everything".
-        final selectionInGraph =
-            state.selectedProviderNames.where(nodeNames.contains);
+        final selectionInGraph = state.selectedProviderNames
+            .map(notifier.definitionOf)
+            .where(nodeNames.contains)
+            .toSet();
         final focusedSet = reachableFromSelection(selectionInGraph, edges);
 
         // layout.hasCycle reflects the whole graph, but an edge outside
@@ -256,16 +265,21 @@ class _GraphCanvas extends StatelessWidget {
   /// the node in a multi-selection; a plain click selects only it (or
   /// deselects when it was the sole selection). Reads the notifier's current
   /// state so the result never depends on how long ago this built.
-  void _handleNodeSelect(String name, bool isCtrlOrCmd) {
-    if (isCtrlOrCmd) {
-      if (notifier.state.selectedProviderNames.contains(name)) {
-        notifier.removeSelectedProvider(name);
-      } else {
-        notifier.selectProvider(name);
+  void _handleNodeSelect(String name, bool isCtrlOrCmd) =>
+      notifier.selectDefinition(name, additive: isCtrlOrCmd);
+
+  /// What a node shows for its providers: a healthy one if there is any, else
+  /// whichever is active, else the first.
+  ProviderInfo? _representative(List<ProviderInfo> infos) {
+    for (final info in infos) {
+      if (info.status == ProviderStatus.active && info.lastError == null) {
+        return info;
       }
-      return;
     }
-    notifier.selectOnly(name);
+    for (final info in infos) {
+      if (info.status == ProviderStatus.active) return info;
+    }
+    return infos.isEmpty ? null : infos.first;
   }
 
   @override
@@ -283,6 +297,22 @@ class _GraphCanvas extends StatelessWidget {
     final origins = <String, Offset>{
       for (final node in layout.nodes) node.name: _nodeOrigin(node),
     };
+
+    final byDefinition = <String, List<ProviderInfo>>{};
+    for (final provider in state.providers.values) {
+      (byDefinition[provider.family ?? provider.name] ??= []).add(provider);
+    }
+    final selected = {
+      for (final name in state.selectedProviderNames)
+        notifier.definitionOf(name),
+    };
+
+    String labelOf(String definition) {
+      final infos = byDefinition[definition] ?? const <ProviderInfo>[];
+      return infos.any((info) => info.family != null)
+          ? '$definition ×${infos.length}'
+          : definition;
+    }
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -323,7 +353,7 @@ class _GraphCanvas extends StatelessWidget {
                         painter: _EdgePainter(
                           layout: layout,
                           origins: origins,
-                          selected: state.selectedProviderNames,
+                          selected: selected,
                           focusedSet: focusedSet,
                           theme: theme,
                         ),
@@ -335,11 +365,14 @@ class _GraphCanvas extends StatelessWidget {
                           width: GraphView._nodeWidth,
                           height: GraphView._nodeHeight,
                           child: _GraphNode(
-                            name: node.name,
-                            info: state.providers[node.name],
-                            isSelected:
-                                state.selectedProviderNames.contains(node.name),
-                            isFlashing: state.flashingProviderName == node.name,
+                            name: labelOf(node.name),
+                            info: _representative(
+                                byDefinition[node.name] ?? const []),
+                            isSelected: selected.contains(node.name),
+                            isFlashing: state.flashingProviderName != null &&
+                                notifier.definitionOf(
+                                        state.flashingProviderName!) ==
+                                    node.name,
                             isDimmed: isNodeDimmed(
                               nodeName: node.name,
                               searchQuery: state.providerSearchQuery,

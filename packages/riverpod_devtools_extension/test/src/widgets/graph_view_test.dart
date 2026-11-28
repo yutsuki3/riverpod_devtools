@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod_devtools_extension/src/models/provider_info.dart';
 import 'package:riverpod_devtools_extension/src/providers/inspector_notifier.dart';
+import 'package:riverpod_devtools_extension/src/widgets/detail_panel/detail_panel.dart';
 import 'package:riverpod_devtools_extension/src/widgets/graph/graph_view.dart';
 
 ProviderInfo _provider(String name, {List<String> dependencies = const []}) =>
@@ -209,4 +210,71 @@ void main() {
     expect(graphRect.right - legendRect.right, lessThan(graphRect.width / 2),
         reason: 'legend should sit on the right half of the canvas');
   });
+
+  testWidgets('family instances share one node that selects them all (#142)',
+      (tester) async {
+    notifier.debugSeed(
+      providers: {
+        'fam(1)': _family('fam', '1'),
+        'fam(2)': _family('fam', '2'),
+        'dep': _provider('dep', dependencies: ['fam']),
+      },
+      events: const [],
+    );
+    await tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: GraphView(notifier: notifier))));
+
+    expect(find.text('fam ×2'), findsOneWidget);
+    expect(find.text('fam(1)'), findsNothing);
+    expect(notifier.getUsedBy('fam(1)'), ['dep']);
+
+    await tester.tap(find.text('fam ×2'));
+    await tester.pump();
+    expect(notifier.state.selectedProviderNames, {'fam(1)', 'fam(2)'});
+
+    await tester.tap(find.text('fam ×2'));
+    await tester.pump();
+    expect(notifier.state.selectedProviderNames, isEmpty);
+  });
+
+  testWidgets('a family dependency chip adds all its instances (#142)',
+      (tester) async {
+    notifier.debugSeed(
+      providers: {
+        'fam(1)': _family('fam', '1'),
+        'fam(2)': _family('fam', '2'),
+        'dep': ProviderInfo(
+          id: 'dep',
+          name: 'dep',
+          value: const {'type': 'int', 'value': 1},
+          status: ProviderStatus.active,
+          dependencies: const ['fam'],
+          dependenciesSource: DependencySource.static,
+        ),
+      },
+      events: const [],
+    );
+    notifier.selectOnly('dep');
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SizedBox(width: 420, child: DetailPanel(notifier: notifier)),
+      ),
+    ));
+
+    await tester.tap(find.text('fam'));
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(
+        notifier.state.selectedProviderNames, {'dep', 'fam(1)', 'fam(2)'});
+    expect(notifier.state.activeTabProviderName, 'fam(1)');
+  });
 }
+
+ProviderInfo _family(String family, String argument) => ProviderInfo(
+      id: '$family$argument',
+      name: '$family($argument)',
+      value: const {'type': 'int', 'value': 1},
+      status: ProviderStatus.active,
+      family: family,
+      argument: argument,
+    );

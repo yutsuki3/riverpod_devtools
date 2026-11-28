@@ -271,6 +271,18 @@ void main() {
   });
 
   group('compactGraph', () {
+    test('keeps the instance count of a family node', () {
+      final compact = compactGraph({
+        'nodes': [
+          {'name': 'fam', 'status': 'active', 'instances': 2},
+        ],
+        'edges': <Object>[],
+      });
+      expect(compact['nodes'], [
+        {'name': 'fam', 'status': 'active', 'instances': 2},
+      ]);
+    });
+
     test('preserves the edgesNote setup hint', () {
       final compact = compactGraph({
         'nodes': [],

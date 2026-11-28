@@ -302,6 +302,7 @@ Map<String, Object?> compactGraph(Map<Object?, Object?> graph) {
               'name': n['name'],
               if (n['status'] != null && n['status'] != 'unknown')
                 'status': n['status'],
+              if (n['instances'] != null) 'instances': n['instances'],
             },
     ],
     'edges': [

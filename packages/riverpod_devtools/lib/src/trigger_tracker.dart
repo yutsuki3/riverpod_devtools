@@ -30,10 +30,13 @@ class UpdateTriggerTracker {
 
   final List<_RecentUpdate> _recent = [];
 
-  /// Returns the recent updates (newest first) that are in [dependencies]
-  /// and happened within [windowMs] of [nowMs], as
+  /// Returns the recent updates (newest first) whose definition is in
+  /// [dependencies] and that happened within [windowMs] of [nowMs], as
   /// `{'provider': name, 'seq': seq}` maps ready for the event payload.
-  /// At most one entry per provider (the most recent one) is returned.
+  /// Static dependencies name definitions, so any instance of a family
+  /// matches; `provider` names the instance. At most one entry per definition
+  /// (the most recent one) is returned. For a family this is a weaker guess:
+  /// the dependent may watch another instance.
   List<Map<String, Object?>> triggersFor(
     String providerName,
     List<String> dependencies,
@@ -47,8 +50,8 @@ class UpdateTriggerTracker {
       final update = _recent[i];
       if (nowMs - update.timeMs > windowMs) break;
       if (update.provider == providerName) continue;
-      if (!dependencies.contains(update.provider)) continue;
-      if (!seen.add(update.provider)) continue;
+      if (!dependencies.contains(update.definition)) continue;
+      if (!seen.add(update.definition)) continue;
       triggers.add({'provider': update.provider, 'seq': update.seq});
     }
     return triggers;
@@ -56,17 +59,25 @@ class UpdateTriggerTracker {
 
   /// Records that [providerName] updated with event sequence [seq] at
   /// [nowMs], evicting entries outside the window or over capacity.
-  void recordUpdate(String providerName, int seq, int nowMs) {
+  /// [definition] is the family's name for a family instance.
+  void recordUpdate(
+    String providerName,
+    int seq,
+    int nowMs, {
+    String? definition,
+  }) {
     _recent.removeWhere((update) => nowMs - update.timeMs > windowMs);
     if (_recent.length >= capacity) _recent.removeAt(0);
-    _recent.add(_RecentUpdate(providerName, seq, nowMs));
+    _recent.add(
+        _RecentUpdate(providerName, definition ?? providerName, seq, nowMs));
   }
 }
 
 class _RecentUpdate {
-  const _RecentUpdate(this.provider, this.seq, this.timeMs);
+  const _RecentUpdate(this.provider, this.definition, this.seq, this.timeMs);
 
   final String provider;
+  final String definition;
   final int seq;
   final int timeMs;
 }

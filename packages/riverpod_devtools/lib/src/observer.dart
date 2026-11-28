@@ -604,6 +604,11 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
   List<Map<String, Object?>> get bufferedEventsForTesting =>
       _httpServer.eventsFor();
 
+  /// The dependency graph served to MCP, exposed for tests.
+  @visibleForTesting
+  Map<String, Object?> graphForTesting({String? focus}) =>
+      _httpServer.graph(focus: focus);
+
   /// The current-state snapshot served to MCP, exposed for tests.
   @visibleForTesting
   List<Map<String, Object?>> get providerSnapshotForTesting =>
@@ -683,7 +688,12 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
       data['triggeredBy'] = triggers;
       data['triggerConfidence'] = 'inferred';
     }
-    _triggerTracker.recordUpdate(id.displayName, seq, nowMs);
+    _triggerTracker.recordUpdate(
+      id.displayName,
+      seq,
+      nowMs,
+      definition: id.base,
+    );
 
     _postEvent('provider_updated', {
       ...data,

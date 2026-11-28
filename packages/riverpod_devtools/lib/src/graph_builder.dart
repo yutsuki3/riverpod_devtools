@@ -8,12 +8,18 @@ import 'static_dependencies.dart';
 /// runtime, annotated with their runtime status ([runtimeStatus], e.g.
 /// `active` / `failed`) or `unknown` when the observer has not seen them.
 ///
+/// Nodes are definitions: static analysis cannot know which family instance is
+/// watched, so a family is one node. [familyInstances] maps each family with
+/// live instances to their display names (`fam` -> `fam(1)`, ...); its node
+/// reports how many, and [runtimeStatus] is keyed by the family's name.
+///
 /// When [focusProvider] is set, the result is restricted to the sub-graph
 /// reachable from it: its transitive dependencies plus its transitive
-/// dependents.
+/// dependents. An instance name focuses its family.
 Map<String, Object?> buildDependencyGraph({
   RiverpodDevToolsRegistry? registry,
   Map<String, String> runtimeStatus = const {},
+  Map<String, List<String>> familyInstances = const {},
   String? focusProvider,
 }) {
   registry ??= RiverpodDevToolsRegistry.instance;
@@ -39,7 +45,10 @@ Map<String, Object?> buildDependencyGraph({
 
   Set<String>? reachable;
   if (focusProvider != null && focusProvider.isNotEmpty) {
-    reachable = _reachableFrom(focusProvider, edges);
+    reachable = _reachableFrom(
+      _definitionOf(focusProvider, nodeNames, familyInstances),
+      edges,
+    );
   }
 
   final names = nodeNames
@@ -52,6 +61,8 @@ Map<String, Object?> buildDependencyGraph({
         'name': name,
         'status': runtimeStatus[name] ?? 'unknown',
         'hasStaticMetadata': registry.hasMetadata(name),
+        if (familyInstances[name] case final List<String> instances)
+          'instances': instances.length,
       },
   ];
 
@@ -97,6 +108,22 @@ Map<String, Object?> buildDependencyGraph({
     if (edgesNote != null) 'edgesNote': edgesNote,
     if (generatedAt != null) 'generatedAt': generatedAt.toIso8601String(),
   };
+}
+
+/// The node a focus request means: itself, or the family of an instance name
+/// such as `fam(1)` (also one that is no longer alive).
+String _definitionOf(
+  String name,
+  Set<String> nodeNames,
+  Map<String, List<String>> familyInstances,
+) {
+  if (nodeNames.contains(name)) return name;
+  for (final family in familyInstances.entries) {
+    if (family.value.contains(name)) return family.key;
+  }
+  final paren = name.indexOf('(');
+  final base = paren > 0 ? name.substring(0, paren) : name;
+  return nodeNames.contains(base) ? base : name;
 }
 
 /// The focus provider itself, its transitive dependencies (downstream along
