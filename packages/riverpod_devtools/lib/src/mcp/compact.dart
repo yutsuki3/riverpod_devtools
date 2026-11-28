@@ -394,6 +394,23 @@ String? logsGapNote(int? sinceSeq, int? oldestSeq) {
       'get_provider_state for current values.';
 }
 
+/// Warning for a log response that left older events out to stay small, or
+/// null when none were. [oldestReturnedTs] is the timestamp of the first event
+/// that was sent; `until` with it reaches what came before.
+String? logsSizeNote(int? omitted, int? oldestReturnedTs, int? sinceSeq) {
+  if (omitted == null || omitted <= 0) return null;
+  final older = oldestReturnedTs == null
+      ? 'narrow with "provider", "type" or "limit"'
+      : 'call again with "until": $oldestReturnedTs, or narrow with '
+          '"provider" or "type"';
+  final poll = sinceSeq == null
+      ? ''
+      : ' Advancing "sinceSeq" past this result skips them.';
+  return 'Note: $omitted older event(s) were left out to keep the response '
+      'small (large values), so only the newest are shown. To read them, '
+      '$older.$poll';
+}
+
 /// Warning for a `sinceSeq` poll whose `limit` cut off older events, or null
 /// when nothing was cut. [omitted] is the app's count of matching events that
 /// `limit` left out; they sit between `sinceSeq` and the first returned event,

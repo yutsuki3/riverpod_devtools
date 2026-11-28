@@ -237,7 +237,8 @@ If `/ping` works but you still need to inspect state immediately without
 restarting, the other endpoints (`/logs`, `/providers`, `/graph`, `/stats`)
 are reachable the same way as a stopgap:
 ```bash
-curl http://127.0.0.1:8788/logs
+curl 'http://127.0.0.1:8788/logs?view=compact'   # slim, every event
+curl http://127.0.0.1:8788/logs                  # raw, newest ~4 MB only
 curl http://127.0.0.1:8788/providers
 curl http://127.0.0.1:8788/stats
 curl http://127.0.0.1:8788/graph

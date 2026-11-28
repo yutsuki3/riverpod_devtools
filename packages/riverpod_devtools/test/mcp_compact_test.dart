@@ -431,6 +431,24 @@ void gapNoteTests() {
     });
   });
 
+  group('logsSizeNote', () {
+    test('null when nothing was left out for size', () {
+      expect(logsSizeNote(null, 1000, null), isNull);
+      expect(logsSizeNote(0, 1000, null), isNull);
+    });
+
+    test('counts the cut events and says how to read them', () {
+      final note = logsSizeNote(854, 1700000000000, null)!;
+      expect(note, contains('854 older event(s)'));
+      expect(note, contains('"until": 1700000000000'));
+      expect(note, isNot(contains('sinceSeq')));
+    });
+
+    test('warns a sinceSeq poller not to advance past them', () {
+      expect(logsSizeNote(3, 5000, 10), contains('"sinceSeq"'));
+    });
+  });
+
   group('logsGapNote', () {
     test('null when not polling with sinceSeq or oldest is unknown', () {
       expect(logsGapNote(null, 10), isNull);

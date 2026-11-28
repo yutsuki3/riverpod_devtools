@@ -76,7 +76,8 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
     description:
         'compact (default): slim events. summary: per-provider counts + '
         'latest value, no stream. full: raw events (full value trees, stack '
-        'traces, dep metadata).',
+        'traces, dep metadata); with large values only the newest that fit '
+        '(about 4 MB), and a note says how to read older ones.',
     enumValues: ['compact', 'summary', 'full'],
   );
 
@@ -336,8 +337,14 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
       if (coerceInt(arguments['until']) case final int until) 'until': '$until',
     };
     final view = arguments['view'] as String? ?? 'compact';
+    // The app reshapes compact / summary itself, so it only sends (and spends
+    // UI-thread time encoding) what is shown.
+    queryParameters['view'] = view;
     int? oldestSeq;
     int? omittedByLimit;
+    int? omittedBySize;
+    int? oldestReturnedTs;
+    String? appView;
     final result = await _request(
       port!,
       'GET',
@@ -348,15 +355,29 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
         omittedByLimit = int.tryParse(
           headers.value('x-riverpod-omitted-by-limit') ?? '',
         );
+        omittedBySize = int.tryParse(
+          headers.value('x-riverpod-omitted-by-size') ?? '',
+        );
+        oldestReturnedTs = int.tryParse(
+          headers.value('x-riverpod-oldest-returned-ts') ?? '',
+        );
+        appView = headers.value('x-riverpod-view');
       },
-      (body) => _reshaped(body, (decoded) {
-        if (decoded is! List) return decoded; // error/unknown shape
-        return switch (view) {
-          'summary' => summarizeEvents(decoded),
-          'full' => decoded,
-          _ => compactEvents(decoded),
-        };
-      }),
+      (body) {
+        // Already reshaped by the app. An app from before 1.4.0 ignores
+        // "view" and sends the raw events, which are reshaped here.
+        if (appView == view) {
+          return CallToolResult(content: [TextContent(text: body)]);
+        }
+        return _reshaped(body, (decoded) {
+          if (decoded is! List) return decoded; // error/unknown shape
+          return switch (view) {
+            'summary' => summarizeEvents(decoded),
+            'full' => decoded,
+            _ => compactEvents(decoded),
+          };
+        });
+      },
     );
     // The event list stays a plain JSON array; a lost-events warning rides
     // along as a second text block so existing parsing is unaffected.
@@ -364,6 +385,7 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
     final notes = [
       logsGapNote(sinceSeq, oldestSeq),
       logsOmittedNote(sinceSeq, omittedByLimit),
+      logsSizeNote(omittedBySize, oldestReturnedTs, sinceSeq),
     ].whereType<String>();
     if (notes.isEmpty || result.isError == true) return result;
     return CallToolResult(
