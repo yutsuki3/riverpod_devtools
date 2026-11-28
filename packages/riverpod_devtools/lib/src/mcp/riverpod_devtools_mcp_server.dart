@@ -364,7 +364,7 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
         appView = headers.value('x-riverpod-view');
       },
       (body) {
-        // Already reshaped by the app. An app from before 1.4.0 ignores
+        // Already reshaped by the app. An app from before 1.3.1 ignores
         // "view" and sends the raw events, which are reshaped here.
         if (appView == view) {
           return CallToolResult(content: [TextContent(text: body)]);

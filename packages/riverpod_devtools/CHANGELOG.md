@@ -1,4 +1,4 @@
-## Unreleased
+## 1.3.1
 
 - **Fix: reading logs over MCP no longer stalls an app with large state.**
   `get_riverpod_logs` made the app encode its whole event buffer on the UI
