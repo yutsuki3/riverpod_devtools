@@ -1,5 +1,17 @@
 ## Unreleased
 
+**Re-run `dart run riverpod_devtools:analyze` after upgrading** to get the
+dependencies it missed before.
+
+- **Fix: the analyzer sees dependencies inside notifier classes.** A provider
+  such as `NotifierProvider(MyNotifier.new)` was listed with none. `ref` calls
+  in the notifier, its superclasses and mixins now count, also from other files.
+- **Fix: the analyzer lists providers declared as `static` fields.** One is
+  known by its `name:`, else its field name, or `ClassName.field` when several
+  would share it.
+- **Fix: only Riverpod constructors are listed as providers.** Any initializer
+  containing the text "Provider" (`DataProviderClient()`) was listed. Providers
+  built by your own factory functions are no longer listed either.
 - **Fix: a provider overridden in a child scope is its own instance.** The
   parent's and the child's state shared one `instanceId`, so
   `get_provider_state` showed only the last value and disposing the child

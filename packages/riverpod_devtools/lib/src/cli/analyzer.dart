@@ -8,7 +8,7 @@ import 'package:path/path.dart' as path;
 
 import '../builder/provider_metadata.dart';
 import 'generator_naming.dart';
-import 'simple_dependency_extractor.dart';
+import 'provider_index.dart';
 
 export 'generator_naming.dart' show GeneratorNaming;
 
@@ -60,16 +60,18 @@ class RiverpodAnalyzer {
 
       // Analyze all files
       final naming = GeneratorNaming.forProject(currentDir.path);
-      final allMetadata = <ProviderMetadata>[];
+      // Resolved once every file is in: a notifier class or a static field
+      // may be declared in another file than the one that uses it.
+      final index = ProviderIndex();
       for (final file in dartFiles) {
-        allMetadata.addAll(
-          _analyzeFile(
-            file,
-            _projectRelativePath(file.path, currentDir.path),
-            naming,
-          ),
+        _analyzeFile(
+          file,
+          _projectRelativePath(file.path, currentDir.path),
+          naming,
+          index,
         );
       }
+      final allMetadata = index.resolve();
 
       // Generate JSON
       final outputPath = path.join(libDir.path, _outputFileName);
@@ -115,10 +117,11 @@ class RiverpodAnalyzer {
   // that was entirely unused. On provider-heavy apps that made
   // `dart run riverpod_devtools:analyze` take minutes; a plain parse is
   // proportional to file size only and produces the identical output.
-  List<ProviderMetadata> _analyzeFile(
+  void _analyzeFile(
     File file,
     String relativePath,
     GeneratorNaming naming,
+    ProviderIndex index,
   ) {
     try {
       final result = parseFile(
@@ -126,14 +129,13 @@ class RiverpodAnalyzer {
         featureSet: FeatureSet.latestLanguageVersion(),
         throwIfDiagnostics: false,
       );
-      final visitor = ProviderVisitor(relativePath, naming: naming);
-      result.unit.visitChildren(visitor);
-      return visitor.providers;
+      result.unit.visitChildren(
+        ProviderVisitor(relativePath, naming: naming, index: index),
+      );
     } catch (_) {
       // An unreadable or unparseable file skips only itself, matching the
       // old behavior where a file without a usable analysis result was
       // silently excluded from the metadata.
-      return const [];
     }
   }
 
@@ -177,9 +179,9 @@ class RiverpodAnalyzer {
   }
 }
 
-/// Walks a compilation unit collecting [ProviderMetadata] for every provider
-/// declaration it recognizes. Purely syntactic by design: it matches AST
-/// shape and names only, never resolved types or elements, which is what
+/// Walks a compilation unit collecting the provider declarations it
+/// recognizes into a [ProviderIndex]. Purely syntactic by design: it matches
+/// AST shape and names only, never resolved types or elements, which is what
 /// lets [RiverpodAnalyzer] run on a plain [parseFile] unit (no analysis
 /// context, no SDK resolution) and stay fast on large projects. Public
 /// (rather than the usual analyzer-private helper) so tests can drive it
@@ -188,47 +190,140 @@ class RiverpodAnalyzer {
 class ProviderVisitor extends RecursiveAstVisitor<void> {
   final String filePath;
   final GeneratorNaming naming;
-  final List<ProviderMetadata> providers = [];
+  final ProviderIndex index;
 
-  ProviderVisitor(this.filePath, {this.naming = GeneratorNaming.v3});
+  ProviderVisitor(
+    this.filePath, {
+    this.naming = GeneratorNaming.v3,
+    ProviderIndex? index,
+  }) : index = index ?? ProviderIndex();
+
+  /// The providers collected so far, with their dependencies resolved.
+  List<ProviderMetadata> get providers => index.resolve();
 
   @override
   void visitTopLevelVariableDeclaration(TopLevelVariableDeclaration node) {
-    for (final variable in node.variables.variables) {
-      final initializer = variable.initializer;
-      if (initializer == null) continue;
-
-      // Check if this is a provider
-      final providerType = _getProviderType(initializer);
-      if (providerType != null) {
-        final providerName = variable.name.lexeme;
-        // Get lineInfo from the compilation unit
-        final compilationUnit = node.thisOrAncestorOfType<CompilationUnit>();
-        if (compilationUnit == null) continue;
-
-        final lineInfo = compilationUnit.lineInfo;
-
-        final dependencies = SimpleDependencyExtractor.extractDependencies(
-          initializer,
-          filePath,
-          lineInfo,
-        );
-
-        final location = lineInfo.getLocation(variable.offset);
-        providers.add(ProviderMetadata(
-          name: providerName,
-          providerType: providerType,
-          dependencies: dependencies,
-          location: SourceLocation(
-            file: filePath,
-            line: location.lineNumber,
-            column: location.columnNumber,
-          ),
-        ));
-      }
-    }
-
+    _addDeclaredProviders(node, node.variables);
     super.visitTopLevelVariableDeclaration(node);
+  }
+
+  @override
+  void visitFieldDeclaration(FieldDeclaration node) {
+    if (node.isStatic) {
+      _addDeclaredProviders(node, node.fields, isStatic: true);
+    }
+    super.visitFieldDeclaration(node);
+  }
+
+  void _addDeclaredProviders(
+    AstNode node,
+    VariableDeclarationList list, {
+    bool isStatic = false,
+  }) {
+    final compilationUnit = node.thisOrAncestorOfType<CompilationUnit>();
+    if (compilationUnit == null) return;
+
+    for (final variable in list.variables) {
+      final initializer = variable.initializer;
+      if (initializer is! MethodInvocation) continue;
+      final providerType = _getProviderType(initializer);
+      if (providerType == null) continue;
+
+      index.addProvider(PendingProvider(
+        name: variable.name.lexeme,
+        providerType: providerType,
+        filePath: filePath,
+        lineInfo: compilationUnit.lineInfo,
+        offset: variable.offset,
+        source: initializer,
+        enclosingClass: isStatic ? _enclosingTypeName(node) : null,
+        isStatic: isStatic,
+        explicitName: isStatic ? _nameArgument(initializer) : null,
+        notifierClasses: providerType.endsWith('NotifierProvider')
+            ? _notifierClasses(initializer)
+            : const [],
+      ));
+    }
+  }
+
+  String? _enclosingTypeName(AstNode member) {
+    final type = member.thisOrAncestorOfType<CompilationUnitMember>();
+    return type == null ? null : _classNameOf(type);
+  }
+
+  static final _nameLiteral = RegExp(r'''^name:\s*(['"])([^'"$\\]*)\1$''');
+
+  String? _nameArgument(MethodInvocation provider) {
+    for (final Object argument in provider.argumentList.arguments) {
+      final match = _nameLiteral.firstMatch((argument as AstNode).toSource());
+      if (match != null) return match.group(2);
+    }
+    return null;
+  }
+
+  /// The class a `*NotifierProvider` creates: its first type argument, else
+  /// what the creation argument tears off (`X.new`) or returns.
+  List<String> _notifierClasses(MethodInvocation provider) {
+    final typeArguments = provider.typeArguments?.arguments;
+    if (typeArguments != null && typeArguments.isNotEmpty) {
+      return [_bareTypeName(typeArguments.first.toSource())];
+    }
+    if (provider.argumentList.arguments.isEmpty) return const [];
+
+    final Object create = provider.argumentList.arguments.first;
+    if (create is FunctionExpression) {
+      final body = create.body;
+      final returned = <Expression?>[
+        if (body is ExpressionFunctionBody) body.expression,
+        if (body is BlockFunctionBody)
+          for (final statement in body.block.statements)
+            if (statement is ReturnStatement) statement.expression,
+      ];
+      return [
+        for (var expression in returned)
+          if (_constructedClass(expression) case final String name) name,
+      ];
+    }
+    final source = (create as AstNode).toSource();
+    return source.endsWith('.new')
+        ? [_bareTypeName(source.substring(0, source.length - 4))]
+        : const [];
+  }
+
+  String? _constructedClass(Expression? expression) {
+    final target = expression is CascadeExpression
+        ? expression.target
+        : expression;
+    if (target is MethodInvocation) return target.methodName.name;
+    if (target is InstanceCreationExpression) {
+      return _bareTypeName(target.constructorName.type.toSource());
+    }
+    return null;
+  }
+
+  /// `prefix.Name<T>?` -> `Name`.
+  String _bareTypeName(String source) =>
+      source.split('<').first.split('.').last.replaceAll('?', '').trim();
+
+  @override
+  void visitMixinDeclaration(MixinDeclaration node) {
+    _addType(node, const []);
+    super.visitMixinDeclaration(node);
+  }
+
+  void _addType(CompilationUnitMember node, List<String> supertypes) {
+    final name = _classNameOf(node);
+    final compilationUnit = node.thisOrAncestorOfType<CompilationUnit>();
+    if (name == null || compilationUnit == null) return;
+    index.addType(
+      name,
+      TypeSource(
+        node: node,
+        filePath: filePath,
+        lineInfo: compilationUnit.lineInfo,
+        supertypes: supertypes,
+      ),
+    );
   }
 
   // `@riverpod` code generation (riverpod_generator) never declares a
@@ -258,6 +353,12 @@ class ProviderVisitor extends RecursiveAstVisitor<void> {
 
   @override
   void visitClassDeclaration(ClassDeclaration node) {
+    _addType(node, [
+      if (node.extendsClause case final clause?)
+        _bareTypeName(clause.superclass.toSource()),
+      for (final mixin in node.withClause?.mixinTypes ?? const <NamedType>[])
+        _bareTypeName(mixin.toSource()),
+    ]);
     if (_hasRiverpodAnnotation(node.metadata)) {
       final className = _classNameOf(node);
       if (className != null) {
@@ -270,6 +371,7 @@ class ProviderVisitor extends RecursiveAstVisitor<void> {
           ),
           providerType: _inferClassProviderType(node),
           dependencySource: node,
+          enclosingClass: className,
         );
       }
     }
@@ -281,27 +383,19 @@ class ProviderVisitor extends RecursiveAstVisitor<void> {
     required String name,
     required String providerType,
     required AstNode dependencySource,
+    String? enclosingClass,
   }) {
     final compilationUnit = offsetNode.thisOrAncestorOfType<CompilationUnit>();
     if (compilationUnit == null) return;
 
-    final lineInfo = compilationUnit.lineInfo;
-    final dependencies = SimpleDependencyExtractor.extractDependencies(
-      dependencySource,
-      filePath,
-      lineInfo,
-    );
-
-    final location = lineInfo.getLocation(offsetNode.offset);
-    providers.add(ProviderMetadata(
+    index.addProvider(PendingProvider(
       name: name,
       providerType: providerType,
-      dependencies: dependencies,
-      location: SourceLocation(
-        file: filePath,
-        line: location.lineNumber,
-        column: location.columnNumber,
-      ),
+      filePath: filePath,
+      lineInfo: compilationUnit.lineInfo,
+      offset: offsetNode.offset,
+      source: dependencySource,
+      enclosingClass: enclosingClass,
     ));
   }
 
@@ -392,7 +486,9 @@ class ProviderVisitor extends RecursiveAstVisitor<void> {
   // (`>=6.0.0 <15.0.0`), so resolve both shapes dynamically at runtime rather
   // than picking one statically, the same way observer.dart bridges Riverpod
   // API differences across versions.
-  String? _classNameOf(ClassDeclaration node) {
+  // Also used for mixins, enums and extensions, which name themselves the
+  // same ways.
+  String? _classNameOf(CompilationUnitMember node) {
     final dynamic dynNode = node;
     try {
       // ignore: avoid_dynamic_calls
@@ -433,26 +529,28 @@ class ProviderVisitor extends RecursiveAstVisitor<void> {
     return 'NotifierProvider';
   }
 
-  String? _getProviderType(Expression expression) {
-    final type = expression.toString();
-    
-    // Map of provider type patterns (order matters for specificity)
-    const providerPatterns = [
-      'StateNotifierProvider',
-      'AsyncNotifierProvider',
-      'ChangeNotifierProvider',
-      'StateProvider',
-      'FutureProvider',
-      'StreamProvider',
-      'NotifierProvider',
-      'Provider',
+  static final _providerClass = RegExp(
+    r'^(AutoDispose)?'
+    r'(State|Future|Stream|StateNotifier|ChangeNotifier|Notifier'
+    r'|AsyncNotifier|StreamNotifier)?'
+    r'Provider(Family)?$',
+  );
+  static final _importPrefix = RegExp(r'^_?[a-z]\w*$');
+  static const _providerModifiers = {'autoDispose', 'family'};
+
+  /// The Riverpod provider class [call] constructs, or null when it is not
+  /// one: `Provider(...)`, `p.NotifierProvider.autoDispose.family<..>(...)`.
+  /// Text that merely contains "Provider" does not count.
+  String? _getProviderType(MethodInvocation call) {
+    final target = call.target;
+    final callee = [
+      if (target != null) ...target.toSource().split('.'),
+      call.methodName.name,
     ];
-    
-    for (final pattern in providerPatterns) {
-      if (type.contains(pattern)) {
-        return pattern;
-      }
-    }
-    return null;
+    final at = callee.indexWhere(_providerClass.hasMatch);
+    if (at < 0 || at > 1) return null;
+    if (at == 1 && !_importPrefix.hasMatch(callee.first)) return null;
+    if (!callee.skip(at + 1).every(_providerModifiers.contains)) return null;
+    return callee[at];
   }
 }

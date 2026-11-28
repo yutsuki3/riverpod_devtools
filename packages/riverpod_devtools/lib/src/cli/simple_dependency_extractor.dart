@@ -9,14 +9,26 @@ import '../static_dependencies.dart';
 class SimpleDependencyExtractor {
   /// Extract dependencies from a provider initializer expression, or from
   /// any other AST node containing `ref.watch`/`read`/`listen` calls (e.g. a
-  /// `@riverpod` function body or an annotated notifier class).
+  /// `@riverpod` function body or a notifier class).
+  ///
+  /// [staticNames] maps `Class.field` to the name of the provider a static
+  /// field declares; [enclosingClass] is the class an unqualified field name
+  /// belongs to.
   static List<DependencyInfo> extractDependencies(
     AstNode initializer,
     String filePath,
-    LineInfo lineInfo,
-  ) {
+    LineInfo lineInfo, {
+    Map<String, String> staticNames = const {},
+    String? enclosingClass,
+  }) {
     final dependencies = <DependencyInfo>[];
-    final visitor = _RefCallVisitor(dependencies, filePath, lineInfo);
+    final visitor = _RefCallVisitor(
+      dependencies,
+      filePath,
+      lineInfo,
+      staticNames,
+      enclosingClass,
+    );
     initializer.visitChildren(visitor);
     return dependencies;
   }
@@ -27,8 +39,23 @@ class _RefCallVisitor extends RecursiveAstVisitor<void> {
   final List<DependencyInfo> dependencies;
   final String filePath;
   final LineInfo lineInfo;
+  final Map<String, String> staticNames;
+  final String? enclosingClass;
 
-  _RefCallVisitor(this.dependencies, this.filePath, this.lineInfo);
+  _RefCallVisitor(
+    this.dependencies,
+    this.filePath,
+    this.lineInfo,
+    this.staticNames,
+    this.enclosingClass,
+  );
+
+  /// A static field in a scanned class declares its own provider; its `ref`
+  /// calls are not the class's.
+  @override
+  void visitFieldDeclaration(FieldDeclaration node) {
+    if (!node.isStatic) super.visitFieldDeclaration(node);
+  }
 
   @override
   void visitMethodInvocation(MethodInvocation node) {
@@ -55,12 +82,11 @@ class _RefCallVisitor extends RecursiveAstVisitor<void> {
     super.visitMethodInvocation(node);
   }
 
-  /// Check if the target is 'ref'
-  bool _isRefTarget(Expression? target) {
-    if (target == null) return false;
-    if (target is SimpleIdentifier && target.name == 'ref') return true;
-    return false;
-  }
+  /// `ref`, `this.ref`, or the `_ref` a `StateNotifier` commonly keeps.
+  static const _refs = {'ref', '_ref', 'this.ref', 'this._ref'};
+
+  bool _isRefTarget(Expression? target) =>
+      target != null && _refs.contains(target.toSource());
 
   /// Check if the method name is watch, read, or listen
   bool _isRefMethod(String methodName) {
@@ -120,10 +146,14 @@ class _RefCallVisitor extends RecursiveAstVisitor<void> {
   /// prefix (`providers.counterProvider`) and a modifier
   /// (`counterProvider.notifier`) look alike, so known modifiers are skipped.
   String? _getProviderNameFromExpression(Expression expr) {
-    // ref.watch(counterProvider)
+    // ref.watch(counterProvider), or a static field of the enclosing class
     if (expr is SimpleIdentifier) {
-      return expr.name;
+      return staticNames['$enclosingClass.${expr.name}'] ?? expr.name;
     }
+
+    // Repo.provider, also behind an import prefix
+    final staticName = _staticName(expr);
+    if (staticName != null) return staticName;
 
     // providers.counterProvider, or counterProvider.notifier
     if (expr is PrefixedIdentifier) {
@@ -148,7 +178,11 @@ class _RefCallVisitor extends RecursiveAstVisitor<void> {
       if (_derivingMethods.contains(expr.methodName.name) && target != null) {
         return _getProviderNameFromExpression(target);
       }
-      return expr.methodName.name;
+      // A static family: Repo.byId(1)
+      final qualified = target == null
+          ? '$enclosingClass.${expr.methodName.name}'
+          : '${target.toSource().split('.').last}.${expr.methodName.name}';
+      return staticNames[qualified] ?? expr.methodName.name;
     }
 
     // (someExpression)(id)
@@ -157,6 +191,13 @@ class _RefCallVisitor extends RecursiveAstVisitor<void> {
     }
 
     return null;
+  }
+
+  String? _staticName(Expression expr) {
+    if (expr is! PrefixedIdentifier && expr is! PropertyAccess) return null;
+    final parts = expr.toSource().split('.');
+    if (parts.length < 2) return null;
+    return staticNames[parts.sublist(parts.length - 2).join('.')];
   }
 
   /// Get DependencyType from method name
