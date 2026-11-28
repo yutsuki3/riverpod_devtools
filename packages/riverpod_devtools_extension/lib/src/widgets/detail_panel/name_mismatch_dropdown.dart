@@ -114,7 +114,7 @@ class _NameMismatchDropdownState extends State<NameMismatchDropdown> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '1. Update provider name in your code to match the JSON file',
+                    "1. Give the provider a name: equal to its variable, e.g. Provider((ref) => 0, name: 'myProvider'). An unnamed provider shows up as its type and never matches",
                     style: TextStyle(
                       fontSize: 8,
                       color: widget.theme.colorScheme.onSurfaceVariant

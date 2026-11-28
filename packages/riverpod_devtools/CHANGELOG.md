@@ -1,5 +1,10 @@
 ## Unreleased
 
+- **DevTools: the event log tells a recompute from a removal.** A disposal that
+  only reset the provider's state (a dependency changed, or Invalidate /
+  Refresh) was listed as `DISPOSED` like a real removal. It now reads `RESET`,
+  "state reset — still alive". The "Provider Name Mismatch" hint also says to
+  give hand-written providers a `name:`.
 - **Docs: hand-written providers need `name:`.** Riverpod only knows a provider
   by its `name` at runtime, so an unnamed one shows up as its type and never
   matches the analyzer's data. Getting started now says so, and the

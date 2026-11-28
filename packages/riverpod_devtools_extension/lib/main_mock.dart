@@ -477,6 +477,16 @@ class _MockAppState extends State<_MockApp> {
         dependenciesLoadError:
             'FormatException: Unexpected character (at line 3, character 8)',
       ),
+      // An unnamed hand-written provider: reported by its type, so it cannot
+      // match the JSON. Select it and expand "Provider Name Mismatch".
+      'Provider<int>': ProviderInfo(
+        id: '16',
+        name: 'Provider<int>',
+        value: intValue(3),
+        status: ProviderStatus.active,
+        dependenciesSource: DependencySource.nameMismatch,
+        dependenciesLoadedAt: at(63),
+      ),
     };
 
     // The mock harness is the one legitimate non-test consumer.
