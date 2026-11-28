@@ -1,5 +1,26 @@
 ## 1.2.0
 
+- **Security: the debug-mode HTTP server now refuses requests from web
+  pages.** It is bound to loopback, but a page open in a browser on the same
+  machine could still reach it: a `text/plain` POST could invalidate or set
+  provider state, and DNS rebinding could read provider values and logs. Every
+  request carrying an `Origin` header, or a `Host` other than `localhost`,
+  `127.0.0.1` or `[::1]`, now gets `403`, and `POST /commands` requires
+  `Content-Type: application/json`. The bundled MCP server, `curl`, and
+  `adb forward` / `iproxy` setups are unaffected. Debug builds only; the server
+  never starts in profile or release.
+- **Fix: a provider that recomputes is no longer shown as disposed.** Riverpod
+  reports a disposal both when a provider is removed and when it merely
+  recomputes, and an equal result sends no update. DevTools then showed the live
+  provider as "Disposed" with Invalidate / Refresh disabled (and "Copy for AI"
+  said so), and `get_provider_state` could return `[]` for it. Such disposal
+  events now carry `stateReset: true`, and both keep the provider active. On
+  Riverpod 2.x these events are logged once the recompute has run. Limits:
+  Riverpod 3.0-3.2 cannot report the difference, so there only Invalidate /
+  Refresh commands are covered; on 2.x, invalidating a provider that nothing
+  listens to still reads as disposed.
+- **Example app:** its providers now declare `name:`, so it shows readable names
+  and its dependencies.
 - **Fix: a `sinceSeq` poll cut short by `limit` now says so.** `limit` keeps
   the most recent events, so `sinceSeq` + `limit` returned only the newest
   ones and the older events in between were skipped with no warning — an AI
@@ -7,14 +28,6 @@
   matching events `limit` left out in an `x-riverpod-omitted-by-limit`
   response header, and `get_riverpod_logs` adds a `Note:` text block for it
   (the event list itself is unchanged).
-- **Fix: MCP no longer loses a provider after `refresh` / `invalidate`.**
-  Riverpod disposes a provider's state on `refresh`/`invalidate` and, when the
-  rebuild yields an equal value, sends no update afterwards. The snapshot
-  dropped the provider on the dispose and never got it back, so
-  `get_provider_state` returned `[]` for a live provider until its next
-  change. A disposal caused by an `invalidate_provider` command now keeps the
-  provider's snapshot entry; real removals (an `autoDispose` provider losing
-  its last listener, a disposed container) still drop it.
 - **DevTools: tooltips on the two icon-only buttons.** The search-clear (✕)
   button and the diff dialog's close button had no label for hover or screen
   readers; they now read "Clear search" and "Close".

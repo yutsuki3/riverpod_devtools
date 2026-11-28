@@ -555,214 +555,224 @@ class InspectorNotifier extends ChangeNotifier {
     _extensionSubscription = service.onExtensionEvent.listen((Event event) {
       final kind = event.extensionKind;
       if (kind == null || !kind.startsWith('riverpod:')) return;
+      handleExtensionEvent(kind, event.extensionData?.data ?? {});
+    });
+  }
 
-      final data = event.extensionData?.data ?? {};
-      final providerName = data['provider'] as String? ?? 'Unknown';
-      final providerId = data['providerId'] as String? ?? 'Unknown';
-      final rawValue = data['newValue'] ?? data['value'];
-      final rawPreviousValue = data['previousValue'];
-      final timestamp = data['timestamp'] as int?;
-      final seq = data['seq'] is int ? data['seq'] as int : null;
-      final family = data['family'] as String?;
-      final argument = data['argument'] as String?;
+  /// Applies one `riverpod:*` extension event to the inspector state. Visible
+  /// for tests, which have no live service connection to receive events from.
+  @visibleForTesting
+  void handleExtensionEvent(String kind, Map<String, dynamic> data) {
+    final providerName = data['provider'] as String? ?? 'Unknown';
+    final providerId = data['providerId'] as String? ?? 'Unknown';
+    final rawValue = data['newValue'] ?? data['value'];
+    final rawPreviousValue = data['previousValue'];
+    final timestamp = data['timestamp'] as int?;
+    final seq = data['seq'] is int ? data['seq'] as int : null;
+    final family = data['family'] as String?;
+    final argument = data['argument'] as String?;
 
-      var dependencyDetails = const <DependencyDetail>[];
-      final rawDetails = data['dependencyDetails'];
-      if (rawDetails is List) {
-        dependencyDetails = [
-          for (final detail in rawDetails)
-            if (detail is Map && detail['providerName'] != null)
-              DependencyDetail(
-                providerName: detail['providerName'].toString(),
-                type: detail['type']?.toString(),
-                file: detail['file']?.toString(),
-                line: detail['line'] is int ? detail['line'] as int : null,
-              ),
-        ];
+    var dependencyDetails = const <DependencyDetail>[];
+    final rawDetails = data['dependencyDetails'];
+    if (rawDetails is List) {
+      dependencyDetails = [
+        for (final detail in rawDetails)
+          if (detail is Map && detail['providerName'] != null)
+            DependencyDetail(
+              providerName: detail['providerName'].toString(),
+              type: detail['type']?.toString(),
+              file: detail['file']?.toString(),
+              line: detail['line'] is int ? detail['line'] as int : null,
+            ),
+      ];
+    }
+
+    var triggeredBy = const <TriggerRef>[];
+    final rawTriggers = data['triggeredBy'];
+    if (rawTriggers is List) {
+      triggeredBy = [
+        for (final trigger in rawTriggers)
+          if (trigger is Map && trigger['provider'] != null)
+            TriggerRef(
+              provider: trigger['provider'].toString(),
+              seq: trigger['seq'] is int ? trigger['seq'] as int : null,
+            ),
+      ];
+    }
+
+    List<String> dependencies = [];
+    DependencySource dependenciesSource = DependencySource.none;
+    DateTime? dependenciesLoadedAt;
+    DateTime? dependenciesGeneratedAt;
+    String? dependenciesLoadError;
+    try {
+      final rawDeps = data['dependencies'];
+      if (rawDeps is List) {
+        dependencies = rawDeps.map((e) => e.toString()).toList();
       }
 
-      var triggeredBy = const <TriggerRef>[];
-      final rawTriggers = data['triggeredBy'];
-      if (rawTriggers is List) {
-        triggeredBy = [
-          for (final trigger in rawTriggers)
-            if (trigger is Map && trigger['provider'] != null)
-              TriggerRef(
-                provider: trigger['provider'].toString(),
-                seq: trigger['seq'] is int ? trigger['seq'] as int : null,
-              ),
-        ];
+      final rawSource = data['dependenciesSource'];
+      if (rawSource is String) {
+        if (rawSource == 'static') {
+          dependenciesSource = DependencySource.static;
+        } else if (rawSource == 'load_error') {
+          dependenciesSource = DependencySource.loadError;
+        } else if (rawSource == 'name_mismatch') {
+          dependenciesSource = DependencySource.nameMismatch;
+        } else if (rawSource == 'none') {
+          dependenciesSource = DependencySource.none;
+        }
       }
 
-      List<String> dependencies = [];
-      DependencySource dependenciesSource = DependencySource.none;
-      DateTime? dependenciesLoadedAt;
-      DateTime? dependenciesGeneratedAt;
-      String? dependenciesLoadError;
-      try {
-        final rawDeps = data['dependencies'];
-        if (rawDeps is List) {
-          dependencies = rawDeps.map((e) => e.toString()).toList();
-        }
-
-        final rawSource = data['dependenciesSource'];
-        if (rawSource is String) {
-          if (rawSource == 'static') {
-            dependenciesSource = DependencySource.static;
-          } else if (rawSource == 'load_error') {
-            dependenciesSource = DependencySource.loadError;
-          } else if (rawSource == 'name_mismatch') {
-            dependenciesSource = DependencySource.nameMismatch;
-          } else if (rawSource == 'none') {
-            dependenciesSource = DependencySource.none;
-          }
-        }
-
-        final rawLoadError = data['dependenciesLoadError'];
-        if (rawLoadError is String && rawLoadError.isNotEmpty) {
-          dependenciesLoadError = rawLoadError;
-        }
-
-        final rawLoadedAt = data['dependenciesLoadedAt'];
-        if (rawLoadedAt is int) {
-          dependenciesLoadedAt =
-              DateTime.fromMillisecondsSinceEpoch(rawLoadedAt);
-        }
-
-        final rawGeneratedAt = data['dependenciesGeneratedAt'];
-        if (rawGeneratedAt is int) {
-          dependenciesGeneratedAt =
-              DateTime.fromMillisecondsSinceEpoch(rawGeneratedAt);
-        }
-      } catch (e) {
-        // Fallback or ignore if dependencies parsing fails
+      final rawLoadError = data['dependenciesLoadError'];
+      if (rawLoadError is String && rawLoadError.isNotEmpty) {
+        dependenciesLoadError = rawLoadError;
       }
 
-      final value = _normalizeValue(rawValue);
-      final previousValue = _normalizeValue(rawPreviousValue);
-
-      // seq uniquely identifies an event, so when present it makes the
-      // dedup exact (only true re-deliveries collide). The value-based key
-      // remains as a fallback for payloads from older observers.
-      final String eventKey;
-      if (seq != null) {
-        eventKey = '$kind:$providerId:$seq';
-      } else {
-        final valueString = value.containsKey('string')
-            ? value['string']
-            : (value.containsKey('value')
-                ? value['value'].toString()
-                : value.toString());
-        eventKey = '$kind:$providerId:$valueString';
+      final rawLoadedAt = data['dependenciesLoadedAt'];
+      if (rawLoadedAt is int) {
+        dependenciesLoadedAt =
+            DateTime.fromMillisecondsSinceEpoch(rawLoadedAt);
       }
 
-      final nowMs = DateTime.now().millisecondsSinceEpoch;
-      final dedupExpiry = _processedEventKeys[eventKey];
-      if (dedupExpiry != null && nowMs < dedupExpiry) return;
-      if (_processedEventKeys.length >= _dedupPruneThreshold) {
-        _processedEventKeys.removeWhere((_, expiry) => expiry <= nowMs);
+      final rawGeneratedAt = data['dependenciesGeneratedAt'];
+      if (rawGeneratedAt is int) {
+        dependenciesGeneratedAt =
+            DateTime.fromMillisecondsSinceEpoch(rawGeneratedAt);
       }
-      _processedEventKeys[eventKey] = nowMs + _dedupWindowMs;
+    } catch (e) {
+      // Fallback or ignore if dependencies parsing fails
+    }
 
-      final eventTimestamp = timestamp != null
-          ? DateTime.fromMillisecondsSinceEpoch(timestamp)
-          : DateTime.now();
+    final value = _normalizeValue(rawValue);
+    final previousValue = _normalizeValue(rawPreviousValue);
 
-      final newProviders = Map<String, ProviderInfo>.from(_state.providers);
-      ProviderEvent? newEvent;
+    // seq uniquely identifies an event, so when present it makes the
+    // dedup exact (only true re-deliveries collide). The value-based key
+    // remains as a fallback for payloads from older observers.
+    final String eventKey;
+    if (seq != null) {
+      eventKey = '$kind:$providerId:$seq';
+    } else {
+      final valueString = value.containsKey('string')
+          ? value['string']
+          : (value.containsKey('value')
+              ? value['value'].toString()
+              : value.toString());
+      eventKey = '$kind:$providerId:$valueString';
+    }
 
-      if (kind == 'riverpod:provider_added') {
-        // The provider is alive again; drop it from the disposed list so
-        // _cleanupDisposedProviders never evicts an active provider.
-        _disposedProviderTimestamps.remove(providerName);
-        newProviders[providerName] = ProviderInfo(
-          id: providerId,
-          name: providerName,
-          value: value,
-          status: ProviderStatus.active,
-          dependencies: dependencies,
-          dependenciesSource: dependenciesSource,
-          dependenciesLoadedAt: dependenciesLoadedAt,
-          dependenciesGeneratedAt: dependenciesGeneratedAt,
-          dependenciesLoadError: dependenciesLoadError,
-          dependencyDetails: dependencyDetails,
-          family: family,
-          argument: argument,
-        );
-        newEvent = ProviderEvent(
-          type: EventType.added,
-          providerId: providerId,
-          providerName: providerName,
-          value: value,
-          timestamp: eventTimestamp,
-          seq: seq,
-        );
-      } else if (kind == 'riverpod:provider_updated') {
-        _disposedProviderTimestamps.remove(providerName);
-        newProviders[providerName] = ProviderInfo(
-          id: providerId,
-          name: providerName,
-          value: value,
-          status: ProviderStatus.active,
-          dependencies: dependencies,
-          dependenciesSource: dependenciesSource,
-          dependenciesLoadedAt: dependenciesLoadedAt,
-          dependenciesGeneratedAt: dependenciesGeneratedAt,
-          dependenciesLoadError: dependenciesLoadError,
-          // Updates don't carry details; keep what the added event gave us.
-          dependencyDetails:
-              _state.providers[providerName]?.dependencyDetails ?? const [],
-          family: family,
-          argument: argument,
-        );
-        newEvent = ProviderEvent(
-          type: EventType.updated,
-          providerId: providerId,
-          providerName: providerName,
-          previousValue: previousValue,
-          value: value,
-          timestamp: eventTimestamp,
-          seq: seq,
-          triggeredBy: triggeredBy,
-        );
-      } else if (kind == 'riverpod:provider_failed') {
-        Map<String, dynamic>? errorMap;
-        final rawError = data['error'];
-        if (rawError is Map) {
-          errorMap = Map<String, dynamic>.from(rawError);
-        }
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final dedupExpiry = _processedEventKeys[eventKey];
+    if (dedupExpiry != null && nowMs < dedupExpiry) return;
+    if (_processedEventKeys.length >= _dedupPruneThreshold) {
+      _processedEventKeys.removeWhere((_, expiry) => expiry <= nowMs);
+    }
+    _processedEventKeys[eventKey] = nowMs + _dedupWindowMs;
 
-        // The provider element still exists (it holds the error state), so
-        // keep its current value/status and just record the failure.
-        final existing = _state.providers[providerName];
-        newProviders[providerName] = ProviderInfo(
-          id: providerId,
-          name: providerName,
-          value: existing?.value ?? {'type': 'null', 'value': null},
-          status: existing?.status ?? ProviderStatus.active,
-          dependencies: existing?.dependencies ?? dependencies,
-          dependenciesSource:
-              existing?.dependenciesSource ?? dependenciesSource,
-          dependenciesLoadedAt:
-              existing?.dependenciesLoadedAt ?? dependenciesLoadedAt,
-          dependenciesGeneratedAt:
-              existing?.dependenciesGeneratedAt ?? dependenciesGeneratedAt,
-          dependenciesLoadError:
-              existing?.dependenciesLoadError ?? dependenciesLoadError,
-          lastError: errorMap ?? {'message': 'Unknown error'},
-          dependencyDetails: existing?.dependencyDetails ?? const [],
-          family: family ?? existing?.family,
-          argument: argument ?? existing?.argument,
-        );
-        newEvent = ProviderEvent(
-          type: EventType.failed,
-          providerId: providerId,
-          providerName: providerName,
-          timestamp: eventTimestamp,
-          seq: seq,
-          error: errorMap,
-        );
-      } else if (kind == 'riverpod:provider_disposed') {
+    final eventTimestamp = timestamp != null
+        ? DateTime.fromMillisecondsSinceEpoch(timestamp)
+        : DateTime.now();
+
+    final newProviders = Map<String, ProviderInfo>.from(_state.providers);
+    ProviderEvent? newEvent;
+
+    if (kind == 'riverpod:provider_added') {
+      // The provider is alive again; drop it from the disposed list so
+      // _cleanupDisposedProviders never evicts an active provider.
+      _disposedProviderTimestamps.remove(providerName);
+      newProviders[providerName] = ProviderInfo(
+        id: providerId,
+        name: providerName,
+        value: value,
+        status: ProviderStatus.active,
+        dependencies: dependencies,
+        dependenciesSource: dependenciesSource,
+        dependenciesLoadedAt: dependenciesLoadedAt,
+        dependenciesGeneratedAt: dependenciesGeneratedAt,
+        dependenciesLoadError: dependenciesLoadError,
+        dependencyDetails: dependencyDetails,
+        family: family,
+        argument: argument,
+      );
+      newEvent = ProviderEvent(
+        type: EventType.added,
+        providerId: providerId,
+        providerName: providerName,
+        value: value,
+        timestamp: eventTimestamp,
+        seq: seq,
+      );
+    } else if (kind == 'riverpod:provider_updated') {
+      _disposedProviderTimestamps.remove(providerName);
+      newProviders[providerName] = ProviderInfo(
+        id: providerId,
+        name: providerName,
+        value: value,
+        status: ProviderStatus.active,
+        dependencies: dependencies,
+        dependenciesSource: dependenciesSource,
+        dependenciesLoadedAt: dependenciesLoadedAt,
+        dependenciesGeneratedAt: dependenciesGeneratedAt,
+        dependenciesLoadError: dependenciesLoadError,
+        // Updates don't carry details; keep what the added event gave us.
+        dependencyDetails:
+            _state.providers[providerName]?.dependencyDetails ?? const [],
+        family: family,
+        argument: argument,
+      );
+      newEvent = ProviderEvent(
+        type: EventType.updated,
+        providerId: providerId,
+        providerName: providerName,
+        previousValue: previousValue,
+        value: value,
+        timestamp: eventTimestamp,
+        seq: seq,
+        triggeredBy: triggeredBy,
+      );
+    } else if (kind == 'riverpod:provider_failed') {
+      Map<String, dynamic>? errorMap;
+      final rawError = data['error'];
+      if (rawError is Map) {
+        errorMap = Map<String, dynamic>.from(rawError);
+      }
+
+      // The provider element still exists (it holds the error state), so
+      // keep its current value/status and just record the failure.
+      final existing = _state.providers[providerName];
+      newProviders[providerName] = ProviderInfo(
+        id: providerId,
+        name: providerName,
+        value: existing?.value ?? {'type': 'null', 'value': null},
+        status: existing?.status ?? ProviderStatus.active,
+        dependencies: existing?.dependencies ?? dependencies,
+        dependenciesSource:
+            existing?.dependenciesSource ?? dependenciesSource,
+        dependenciesLoadedAt:
+            existing?.dependenciesLoadedAt ?? dependenciesLoadedAt,
+        dependenciesGeneratedAt:
+            existing?.dependenciesGeneratedAt ?? dependenciesGeneratedAt,
+        dependenciesLoadError:
+            existing?.dependenciesLoadError ?? dependenciesLoadError,
+        lastError: errorMap ?? {'message': 'Unknown error'},
+        dependencyDetails: existing?.dependencyDetails ?? const [],
+        family: family ?? existing?.family,
+        argument: argument ?? existing?.argument,
+      );
+      newEvent = ProviderEvent(
+        type: EventType.failed,
+        providerId: providerId,
+        providerName: providerName,
+        timestamp: eventTimestamp,
+        seq: seq,
+        error: errorMap,
+      );
+    } else if (kind == 'riverpod:provider_disposed') {
+      // A state reset (any recompute) keeps the provider alive, and an
+      // equal rebuilt value sends no update: log it, but leave the status.
+      final isStateReset = data['stateReset'] == true;
+      if (!isStateReset) {
         final existing = _state.providers[providerName];
         newProviders[providerName] = ProviderInfo(
           id: providerId,
@@ -779,71 +789,74 @@ class InspectorNotifier extends ChangeNotifier {
           family: family ?? existing?.family,
           argument: argument ?? existing?.argument,
         );
-        newEvent = ProviderEvent(
-          type: EventType.disposed,
-          providerId: providerId,
-          providerName: providerName,
-          timestamp: eventTimestamp,
-          seq: seq,
-        );
+      }
+      newEvent = ProviderEvent(
+        type: EventType.disposed,
+        providerId: providerId,
+        providerName: providerName,
+        timestamp: eventTimestamp,
+        seq: seq,
+        isStateReset: isStateReset,
+      );
+      if (!isStateReset) {
         _disposedProviderTimestamps[providerName] = eventTimestamp;
       }
+    }
 
-      if (newEvent != null) {
-        // Single-pass ring buffer: build the new (newest-first) list at its
-        // final size directly instead of copying the old list (List.from)
-        // and then shifting every element again via insert(0, …) — the
-        // previous approach did two O(n) passes per event.
-        final oldEvents = _state.events;
-        final trimming = oldEvents.length >= _maxEventCount;
-        final newLength =
-            trimming ? _maxEventCount : oldEvents.length + 1;
-        final newEvents =
-            List<ProviderEvent>.filled(newLength, newEvent, growable: false);
-        final keepFromOld = newLength - 1;
-        for (var i = 0; i < keepFromOld; i++) {
-          newEvents[i + 1] = oldEvents[i];
-        }
-
-        _eventsByProvider.putIfAbsent(newEvent.providerName, () => []);
-        _eventsByProvider[newEvent.providerName]!.insert(0, newEvent);
-
-        Set<String>? newExpanded;
-        List<String>? newCompared;
-        if (trimming && oldEvents.isNotEmpty) {
-          final removed = oldEvents[oldEvents.length - 1];
-
-          final providerEvents = _eventsByProvider[removed.providerName];
-          if (providerEvents != null) {
-            providerEvents.remove(removed);
-            if (providerEvents.isEmpty) {
-              _eventsByProvider.remove(removed.providerName);
-            }
-          }
-
-          if (_state.expandedEventIds.contains(removed.id)) {
-            // Passing null to copyWith below means "keep the current set".
-            newExpanded = Set<String>.from(_state.expandedEventIds)
-              ..remove(removed.id);
-          }
-
-          // Drop an evicted event from the diff selection so it can't dangle.
-          if (_state.comparedEventIds.contains(removed.id)) {
-            newCompared = List<String>.from(_state.comparedEventIds)
-              ..remove(removed.id);
-          }
-        }
-
-        _setState(_state.copyWith(
-          providers: newProviders,
-          events: newEvents,
-          expandedEventIds: newExpanded,
-          comparedEventIds: newCompared,
-        ));
-        _cleanupDisposedProviders();
-        notifyListeners();
+    if (newEvent != null) {
+      // Single-pass ring buffer: build the new (newest-first) list at its
+      // final size directly instead of copying the old list (List.from)
+      // and then shifting every element again via insert(0, …) — the
+      // previous approach did two O(n) passes per event.
+      final oldEvents = _state.events;
+      final trimming = oldEvents.length >= _maxEventCount;
+      final newLength =
+          trimming ? _maxEventCount : oldEvents.length + 1;
+      final newEvents =
+          List<ProviderEvent>.filled(newLength, newEvent, growable: false);
+      final keepFromOld = newLength - 1;
+      for (var i = 0; i < keepFromOld; i++) {
+        newEvents[i + 1] = oldEvents[i];
       }
-    });
+
+      _eventsByProvider.putIfAbsent(newEvent.providerName, () => []);
+      _eventsByProvider[newEvent.providerName]!.insert(0, newEvent);
+
+      Set<String>? newExpanded;
+      List<String>? newCompared;
+      if (trimming && oldEvents.isNotEmpty) {
+        final removed = oldEvents[oldEvents.length - 1];
+
+        final providerEvents = _eventsByProvider[removed.providerName];
+        if (providerEvents != null) {
+          providerEvents.remove(removed);
+          if (providerEvents.isEmpty) {
+            _eventsByProvider.remove(removed.providerName);
+          }
+        }
+
+        if (_state.expandedEventIds.contains(removed.id)) {
+          // Passing null to copyWith below means "keep the current set".
+          newExpanded = Set<String>.from(_state.expandedEventIds)
+            ..remove(removed.id);
+        }
+
+        // Drop an evicted event from the diff selection so it can't dangle.
+        if (_state.comparedEventIds.contains(removed.id)) {
+          newCompared = List<String>.from(_state.comparedEventIds)
+            ..remove(removed.id);
+        }
+      }
+
+      _setState(_state.copyWith(
+        providers: newProviders,
+        events: newEvents,
+        expandedEventIds: newExpanded,
+        comparedEventIds: newCompared,
+      ));
+      _cleanupDisposedProviders();
+      notifyListeners();
+    }
   }
 
   void _cleanupDisposedProviders() {

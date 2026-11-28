@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show scheduleMicrotask, unawaited;
 import 'dart:collection' show HashMap;
 import 'dart:convert' show jsonEncode;
 import 'dart:developer' as developer;
@@ -9,6 +9,17 @@ import 'static_dependencies.dart';
 import 'trigger_tracker.dart';
 import 'utils/serialization.dart';
 import 'utils/stack_trace_utils.dart';
+
+/// A disposal awaiting classification. [key] matches it with a later
+/// `didUnmountProvider`; [isAlive] is evaluated when it is posted.
+typedef _PendingDisposal = ({
+  Map<String, Object?> data,
+  Object? key,
+  bool Function() isAlive,
+});
+
+/// Overrides nothing, to ask which callbacks the base class itself has.
+final class _ObserverProbe extends ProviderObserver {}
 
 /// A [ProviderObserver] that sends Riverpod events to the Flutter DevTools extension.
 ///
@@ -411,6 +422,7 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
     covariant Object? arg3, // Container in Riverpod 2.x, unused in 3.0
   ]) {
     if (!_hasConsumer) return;
+    _flushPendingDisposals();
     final provider = _getProvider(context);
     final id = _identify(provider);
     final instanceId = _instanceIdFor(provider, id.displayName);
@@ -437,6 +449,7 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
     covariant Object? arg4, // Container in Riverpod 2.x, unused in 3.0
   ]) {
     if (!_hasConsumer) return;
+    _flushPendingDisposals();
     final provider = _getProvider(context);
     final id = _identify(provider);
     final instanceId = _instanceIdFor(provider, id.displayName);
@@ -476,6 +489,7 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
     covariant Object? arg4, // Container in Riverpod 2.x, unused in 3.0
   ]) {
     if (!_hasConsumer) return;
+    _flushPendingDisposals();
     final provider = _getProvider(context);
     final id = _identify(provider);
     final instanceId = _instanceIdFor(provider, id.displayName);
@@ -496,6 +510,7 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
     covariant Object? arg2, // Container in Riverpod 2.x, unused in 3.0
   ]) {
     if (!_hasConsumer) return;
+    _flushPendingDisposals();
     final provider = _getProvider(context);
     final id = _identify(provider);
     final instanceId = _instanceIdFor(provider, id.displayName);
@@ -506,11 +521,139 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
     // to the extension via the event below, which disables the buttons for
     // genuinely-disposed providers.
 
+    // Riverpod calls this both when a provider is removed and when it merely
+    // recomputes, and an equal recomputed value sends no later event. So a
+    // consumer needs `stateReset` to know the provider survived.
+    final isCommandReset = instanceId != null && _isCommandReset(instanceId);
+    final data =
+        _buildProviderEventData(provider, id, instanceId, numbered: false);
+
+    // _getProvider (above) has established which Riverpod line this is.
+    if (_contextHasProviderProperty == true) {
+      if (!_hasUnmountCallback) {
+        // Riverpod 3.0-3.2 offers no way to tell: only commands are known.
+        _postDisposed(data, isStateReset: isCommandReset);
+        return;
+      }
+      // A removal calls didUnmountProvider right after this; a recompute
+      // does not. Decide once the current synchronous work is over.
+      _pendingDisposals.add(
+        (data: data, key: _disposalKey(context), isAlive: () => true),
+      );
+      scheduleMicrotask(_flushPendingDisposals);
+      return;
+    }
+
+    // Riverpod 2.x: after a recompute the element is mounted again.
+    final dynamic container = arg2;
+    final dynamic element =
+        isCommandReset ? null : _findElement(container, provider);
+    if (element == null) {
+      _postDisposed(data, isStateReset: isCommandReset);
+      return;
+    }
+    _pendingDisposals.add(
+      (data: data, key: null, isAlive: () => element.mounted == true),
+    );
+    // pump() completes once Riverpod has run its scheduled rebuilds. Riverpod
+    // schedules this one only after the observers return, hence the microtask.
+    scheduleMicrotask(() {
+      // ignore: avoid_dynamic_calls
+      (container.pump() as Future<void>)
+          .then((_) => _flushPendingDisposals(force: true));
+    });
+  }
+
+  /// Riverpod 3.3+ only (so no `@override`): the provider was really removed.
+  // ignore: annotate_overrides
+  void didUnmountProvider(covariant Object context) {
+    if (!_hasConsumer) return;
+    final key = _disposalKey(context);
+    final index = _pendingDisposals.indexWhere((p) => p.key == key);
+    if (index < 0) return;
+    final removed = _pendingDisposals.removeAt(index);
+    _flushPendingDisposals();
+    _postDisposed(removed.data, isStateReset: false);
+  }
+
+  /// Disposals not yet classified as "removed" or "recomputed", oldest first.
+  final List<_PendingDisposal> _pendingDisposals = [];
+
+  /// Posts the deferred disposals that can be classified now. Unless [force],
+  /// a Riverpod 2.x element that is not mounted stays pending: it may still be
+  /// waiting for its rebuild (a dependency change disposes it before the
+  /// dependency's own update is reported).
+  void _flushPendingDisposals({bool force = false}) {
+    for (var i = 0; i < _pendingDisposals.length;) {
+      final pending = _pendingDisposals[i];
+      final isAlive = pending.isAlive();
+      if (!isAlive && !force) {
+        i++;
+        continue;
+      }
+      _pendingDisposals.removeAt(i);
+      _postDisposed(pending.data, isStateReset: isAlive);
+    }
+  }
+
+  void _postDisposed(
+    Map<String, Object?> data, {
+    required bool isStateReset,
+  }) {
     _postEvent(
       'provider_disposed',
-      {..._buildProviderEventData(provider, id, instanceId)},
-      isStateReset: instanceId != null && _isCommandReset(instanceId),
+      // Numbered when posted, so a deferred event keeps `seq` in post order.
+      {...data, 'seq': ++_eventSeq, if (isStateReset) 'stateReset': true},
+      isStateReset: isStateReset,
     );
+  }
+
+  Object _disposalKey(Object context) {
+    final dynamic c = context;
+    // ignore: avoid_dynamic_calls
+    return (c.provider as Object, c.container as Object);
+  }
+
+  /// True on Riverpod 3.0-3.2, where only command-driven resets are known.
+  /// Meaningful once an event has been observed.
+  @visibleForTesting
+  bool get cannotDetectRecomputeForTesting =>
+      _contextHasProviderProperty == true && !_hasUnmountCallback;
+
+  /// Whether this Riverpod version has `didUnmountProvider`.
+  late final bool _hasUnmountCallback = () {
+    try {
+      final dynamic probe = _ObserverProbe();
+      // ignore: avoid_dynamic_calls
+      probe.didUnmountProvider;
+      return true;
+    } on NoSuchMethodError {
+      return false;
+    }
+  }();
+
+  /// Cache of Riverpod 2.x elements per container: an element survives
+  /// recomputes, so the container is searched once per instance.
+  final Expando<Object> _elements = Expando<Object>();
+
+  dynamic _findElement(dynamic container, dynamic provider) {
+    if (container == null) return null;
+    // Assigned, not cast: `as` would promote [container] away from dynamic.
+    final Object owner = container;
+    final byProvider = (_elements[owner] ??= HashMap<Object, Object>.identity())
+        as Map<Object, Object>;
+    final dynamic cached = byProvider[provider as Object];
+    // ignore: avoid_dynamic_calls
+    if (cached != null && cached.mounted == true) return cached;
+    // ignore: avoid_dynamic_calls
+    for (final dynamic element in container.getAllProviderElements()) {
+      // ignore: avoid_dynamic_calls
+      if (identical(element.provider, provider)) {
+        byProvider[provider] = element as Object;
+        return element;
+      }
+    }
+    return null;
   }
 
   /// Caches the API probe result: true once `context.provider` has succeeded
@@ -629,10 +772,12 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
   Map<String, Object?> _buildProviderEventData(
     dynamic provider,
     ({String displayName, String base, String? family, String? argument}) id,
-    String? instanceId,
-  ) {
+    String? instanceId, {
+    bool numbered = true,
+  }) {
     return {
-      'seq': ++_eventSeq,
+      // Deferred events are numbered when posted instead.
+      if (numbered) 'seq': ++_eventSeq,
       'providerId': identityHashCode(provider).toString(),
       // Stable, session-unique handle. Unlike the display name it never
       // collides, so it is the reliable target for commands when a name is

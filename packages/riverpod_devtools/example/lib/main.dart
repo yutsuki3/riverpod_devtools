@@ -11,7 +11,10 @@ class Counter extends Notifier<int> {
   void increment() => state++;
 }
 
-final counterProvider = NotifierProvider<Counter, int>(Counter.new);
+final counterProvider = NotifierProvider<Counter, int>(
+  Counter.new,
+  name: 'counterProvider',
+);
 
 class Name extends Notifier<String> {
   @override
@@ -20,7 +23,10 @@ class Name extends Notifier<String> {
   void set(String value) => state = value;
 }
 
-final nameProvider = NotifierProvider<Name, String>(Name.new);
+final nameProvider = NotifierProvider<Name, String>(
+  Name.new,
+  name: 'nameProvider',
+);
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();

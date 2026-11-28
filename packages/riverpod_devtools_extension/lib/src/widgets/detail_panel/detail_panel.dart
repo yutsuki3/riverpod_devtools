@@ -371,7 +371,7 @@ class DetailPanel extends StatelessWidget {
       EventType.added => 'Added',
       EventType.updated => 'Updated',
       EventType.failed => 'Failed',
-      EventType.disposed => 'Disposed',
+      EventType.disposed => lastEvent.isStateReset ? 'State reset' : 'Disposed',
     };
 
     final timeString = '${lastEvent.timestamp.hour.toString().padLeft(2, '0')}:'

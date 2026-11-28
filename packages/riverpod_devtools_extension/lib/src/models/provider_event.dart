@@ -33,6 +33,11 @@ class ProviderEvent {
   /// `message`, and `stackTrace` strings. Null for other event types.
   final Map<String, dynamic>? error;
 
+  /// True for an [EventType.disposed] caused by a recompute (a dependency
+  /// change, invalidate or refresh): the state was reset, but the provider
+  /// itself stays alive.
+  final bool isStateReset;
+
   /// Unique ID for this event (used for expansion state tracking and
   /// list item keys)
   late final String id;
@@ -52,6 +57,7 @@ class ProviderEvent {
     this.seq,
     this.triggeredBy = const [],
     this.error,
+    this.isStateReset = false,
   }) {
     id = '${timestamp.microsecondsSinceEpoch}_${providerId}_${_sequence++}';
   }

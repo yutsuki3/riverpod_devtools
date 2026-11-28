@@ -157,6 +157,7 @@ Map<String, dynamic> _encodeEvent(ProviderEvent e) {
           {'provider': t.provider, if (t.seq != null) 'seq': t.seq},
       ],
     if (e.error != null) 'error': e.error,
+    if (e.isStateReset) 'isStateReset': true,
   };
 }
 
@@ -179,6 +180,7 @@ ProviderEvent _decodeEvent(Map<String, dynamic> json) {
             ),
     ],
     error: _asStringMap(json['error']),
+    isStateReset: json['isStateReset'] == true,
   );
 }
 
