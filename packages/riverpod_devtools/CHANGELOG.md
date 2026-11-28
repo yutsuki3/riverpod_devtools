@@ -1,3 +1,12 @@
+## Unreleased
+
+- **Fix: a provider overridden in a child scope is its own instance.** The
+  parent's and the child's state shared one `instanceId`, so
+  `get_provider_state` showed only the last value and disposing the child
+  removed the parent too. Ids are now per container and provider, and never
+  repeat across observers. A command by name picks the only live instance, so a
+  discarded child scope no longer makes it ambiguous.
+
 ## 1.3.1
 
 - **Fix: reading logs over MCP no longer stalls an app with large state.**

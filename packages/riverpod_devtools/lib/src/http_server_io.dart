@@ -192,7 +192,21 @@ class RiverpodDevToolsHttpServer {
   /// name (may return several entries when the name is shared) or an exact
   /// instanceId. Empty if nothing matches / was disposed.
   List<Map<String, Object?>> providerSnapshot({String? provider}) {
-    Iterable<Map<String, Object?>> entries = _providerSnapshot.values;
+    // Whether a name is shared is a fact about the live providers now, not
+    // about what was true when each entry's last event was recorded.
+    final sharing = <Object?, int>{};
+    for (final entry in _providerSnapshot.values) {
+      sharing.update(entry['provider'], (n) => n + 1, ifAbsent: () => 1);
+    }
+    Iterable<Map<String, Object?>> entries = _providerSnapshot.values.map(
+      (entry) => {
+        ...entry,
+        if (sharing[entry['provider']]! > 1) 'nameIsUnique': false,
+      }..removeWhere(
+          (key, value) =>
+              key == 'nameIsUnique' && sharing[entry['provider']] == 1,
+        ),
+    );
     if (provider != null && provider.isNotEmpty) {
       entries = entries.where(
         (e) => e['provider'] == provider || e['instanceId'] == provider,
