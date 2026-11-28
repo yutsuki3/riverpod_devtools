@@ -57,8 +57,11 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
 
+      # Infos are non-fatal: a new stable Flutter can deprecate APIs (e.g.
+      # package:flutter/material.dart in 3.50) without any change here;
+      # warnings and errors remain fatal.
       - name: Analyze
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
 
       # The extension only ever runs on web (inside DevTools), and its widget /
       # notifier tests pull web-only DevTools APIs, so they run on the Chrome
