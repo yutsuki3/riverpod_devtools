@@ -313,6 +313,8 @@ void main() {
     expect(observer.providerSnapshotForTesting, isNotEmpty);
 
     container.dispose();
+    // Riverpod 2.x classifies the disposal asynchronously.
+    await tester.pump();
 
     expect(observer.providerSnapshotForTesting, isEmpty);
   });

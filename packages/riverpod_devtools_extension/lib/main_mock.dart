@@ -147,7 +147,7 @@ class _MockAppState extends State<_MockApp> {
         timestamp: at(21),
         seq: 5,
       ),
-      // A reset by Invalidate whose rebuild was equal: still active.
+      // A recompute with an equal result: still active.
       ProviderEvent(
         type: EventType.disposed,
         providerId: '4',

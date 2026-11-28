@@ -769,7 +769,7 @@ class InspectorNotifier extends ChangeNotifier {
         error: errorMap,
       );
     } else if (kind == 'riverpod:provider_disposed') {
-      // A state reset (invalidate / refresh) keeps the provider alive, and an
+      // A state reset (any recompute) keeps the provider alive, and an
       // equal rebuilt value sends no update: log it, but leave the status.
       final isStateReset = data['stateReset'] == true;
       if (!isStateReset) {
