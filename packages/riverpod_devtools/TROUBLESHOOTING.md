@@ -57,15 +57,36 @@
    });
    ```
 
-3. The analyzer detects dependencies in:
-   - Provider callbacks: `Provider((ref) => ref.watch(...))`, for all standard
-     provider types (Provider, StateProvider, FutureProvider, etc.)
-   - `@riverpod` functions and classes (anywhere in the class body)
+3. The analyzer detects providers declared as top-level variables or `static`
+   fields with a Riverpod constructor (`Provider(...)`,
+   `NotifierProvider.autoDispose.family<..>(...)`, and so on), and `@riverpod`
+   functions and classes. It collects their `ref.watch` / `read` / `listen`
+   calls (also `this.ref` and `_ref`) from:
+   - the provider callback: `Provider((ref) => ref.watch(...))`
+   - the body of a `@riverpod` function or class
+   - the notifier class a `*NotifierProvider` creates, such as
+     `NotifierProvider(MyNotifier.new)`, including its superclasses and mixins
+     in your `lib/`
 
-   Not detected yet ([#141](https://github.com/yutsuki3/riverpod_devtools/issues/141)):
-   `ref.watch` inside a hand-written `Notifier` class used as
-   `NotifierProvider(MyNotifier.new)` (the provider is listed with no
-   dependencies), and providers declared as `static` class fields.
+   Not detected:
+   - providers returned by your own factory functions
+     (`final x = createProvider();`)
+   - `ref` calls in other classes or helper functions the provider calls
+   - dependencies passed under another name (`final r = ref;`)
+
+   A `static` field's provider is known by its `name:` if it has one, else by
+   its field name; when several share that name (a common `static final
+   provider`), by `ClassName.fieldName`. Set `name:` to that value so the
+   running provider matches:
+
+   ```dart
+   class Cart {
+     static final provider = Provider(
+       (ref) => ref.watch(itemsProvider),
+       name: 'Cart.provider',
+     );
+   }
+   ```
 
 ### Dependencies not showing in DevTools ("Static Analysis Required")
 
