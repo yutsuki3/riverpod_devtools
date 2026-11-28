@@ -1,3 +1,10 @@
+## Unreleased
+
+- **Docs: hand-written providers need `name:`.** Riverpod only knows a provider
+  by its `name` at runtime, so an unnamed one shows up as its type and never
+  matches the analyzer's data. Getting started now says so, and the
+  TROUBLESHOOTING example that implied the variable name was enough is fixed.
+
 ## 1.2.0
 
 - **Security: the debug-mode HTTP server now refuses requests from web
