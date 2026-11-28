@@ -180,9 +180,10 @@ class InspectorNotifier extends ChangeNotifier {
   VmService? _service;
   String? _isolateId;
 
-  /// Highest `seq` applied from the current isolate; older or repeated
-  /// events (e.g. ones the snapshot already covered) are skipped.
-  int? _maxSeq;
+  /// Events already applied from the snapshot, so a live copy is skipped.
+  /// Matched exactly rather than by "seq is not newer": each observer numbers
+  /// its events from 1, so another observer's events have lower numbers.
+  final Set<String> _snapshotEventKeys = {};
 
   /// Live events that arrive while the snapshot is loading.
   bool _loadingSnapshot = false;
@@ -665,7 +666,7 @@ class InspectorNotifier extends ChangeNotifier {
   }
 
   /// A live `riverpod:*` event: queued while the snapshot loads, otherwise
-  /// applied unless an event with the same or a later `seq` already was.
+  /// applied unless the snapshot already included it.
   @visibleForTesting
   void receiveLiveEvent(String kind, Map<String, dynamic> data) {
     if (_loadingSnapshot) {
@@ -676,29 +677,36 @@ class InspectorNotifier extends ChangeNotifier {
   }
 
   void _applyIfNew(String kind, Map<String, dynamic> data) {
-    final seq = data['seq'];
-    if (seq is int) {
-      final max = _maxSeq;
-      if (max != null && seq <= max) return;
-      _maxSeq = seq;
-    }
+    final key = _eventIdentity(kind, data);
+    if (key != null && _snapshotEventKeys.contains(key)) return;
     handleExtensionEvent(kind, data);
   }
 
+  /// Identifies one event across the snapshot and the live stream.
+  String? _eventIdentity(String kind, Map<String, dynamic> data) {
+    final seq = data['seq'];
+    if (seq is! int) return null;
+    return '$kind:${data['providerId']}:$seq';
+  }
+
   /// Loads the app's snapshot (`ext.riverpod_devtools.snapshot`): replays
-  /// its buffered events in `seq` order, then adds the live providers whose
+  /// its buffered events in the order given, then adds the live providers whose
   /// events were already evicted — without inventing log entries for them.
   @visibleForTesting
   void applySnapshot(Map<String, dynamic> snapshot) {
+    // Already oldest first: the app merges its observers' logs, whose `seq`
+    // numbers are independent and cannot be compared here.
     final events = [
       for (final e in snapshot['events'] as List? ?? const [])
         if (e is Map) Map<String, dynamic>.from(e),
-    ]..sort((a, b) => ((a['seq'] as int?) ?? 0).compareTo(
-          (b['seq'] as int?) ?? 0,
-        ));
+    ];
     for (final event in events) {
       final type = event['type'];
-      if (type is String) _applyIfNew('riverpod:$type', event);
+      if (type is! String) continue;
+      final kind = 'riverpod:$type';
+      _applyIfNew(kind, event);
+      final key = _eventIdentity(kind, event);
+      if (key != null) _snapshotEventKeys.add(key);
     }
 
     for (final raw in snapshot['providers'] as List? ?? const []) {
@@ -723,7 +731,7 @@ class InspectorNotifier extends ChangeNotifier {
     _processedEventKeys.clear();
     _disposedProviderTimestamps.clear();
     _queuedEvents.clear();
-    _maxSeq = null;
+    _snapshotEventKeys.clear();
     _setState(_state.copyWith(
       providers: const {},
       events: const [],

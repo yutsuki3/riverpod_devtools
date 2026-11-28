@@ -137,6 +137,34 @@ void main() {
         expect(notifier.state.providers['a']!.value['string'], '3');
       });
 
+      test('observers that number their events independently are all shown',
+          () {
+        // e.g. two ProviderScopes, each with its own observer.
+        for (var seq = 1; seq <= 3; seq++) {
+          notifier.receiveLiveEvent(
+            'riverpod:provider_added',
+            event('provider_added', seq, 'first$seq', {'value': intValue(1)}),
+          );
+        }
+        notifier.receiveLiveEvent(
+          'riverpod:provider_added',
+          event('provider_added', 1, 'second', {'value': intValue(1)}),
+        );
+
+        expect(notifier.state.providers.keys, contains('second'));
+      });
+
+      test('another provider reusing a snapshot seq is not skipped', () {
+        notifier.applySnapshot(snapshot());
+
+        notifier.receiveLiveEvent(
+          'riverpod:provider_added',
+          event('provider_added', 1, 'second', {'value': intValue(1)}),
+        );
+
+        expect(notifier.state.providers.keys, contains('second'));
+      });
+
       test('a new isolate starts from an empty inspector', () {
         notifier.applySnapshot(snapshot());
         notifier.selectProvider('a');

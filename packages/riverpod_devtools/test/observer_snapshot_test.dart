@@ -57,4 +57,49 @@ void main() {
       containsAll(['counter', 'auto']),
     );
   });
+
+  testWidgets('an observer that never observes does not hide the one that does',
+      (tester) async {
+    RiverpodDevToolsObserver.resetSnapshotSourcesForTesting();
+    final used = RiverpodDevToolsObserver();
+    final container = ProviderContainer(observers: [used]);
+    addTearDown(container.dispose);
+    container.listen(Provider<int>((ref) => 1, name: 'a'), (_, __) {});
+    await tester.pump(const Duration(milliseconds: 50));
+
+    // e.g. `observers: [RiverpodDevToolsObserver()]` inside a build method:
+    // ProviderScope keeps the first one, later instances are never attached.
+    RiverpodDevToolsObserver();
+
+    final providers = RiverpodDevToolsObserver
+        .devToolsSnapshotExtensionResultForTesting()['providers']! as List;
+    expect(providers.map((p) => (p as Map)['provider']), ['a']);
+  });
+
+  testWidgets('the snapshot merges every observer, oldest event first',
+      (tester) async {
+    RiverpodDevToolsObserver.resetSnapshotSourcesForTesting();
+    final first = ProviderContainer(observers: [RiverpodDevToolsObserver()]);
+    final second = ProviderContainer(observers: [RiverpodDevToolsObserver()]);
+    addTearDown(first.dispose);
+    addTearDown(second.dispose);
+
+    first.listen(Provider<int>((ref) => 1, name: 'a'), (_, __) {});
+    // Event timestamps come from the real clock.
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)));
+    second.listen(Provider<int>((ref) => 2, name: 'b'), (_, __) {});
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)));
+    first.listen(Provider<int>((ref) => 3, name: 'c'), (_, __) {});
+    await tester.pump();
+
+    final snapshot =
+        RiverpodDevToolsObserver.devToolsSnapshotExtensionResultForTesting();
+    List<Object?> names(String key) => [
+          for (final e in snapshot[key]! as List) (e as Map)['provider'],
+        ];
+    expect(names('providers'), unorderedEquals(['a', 'b', 'c']));
+    expect(names('events'), ['a', 'b', 'c']);
+  });
 }

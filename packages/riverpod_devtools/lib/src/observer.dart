@@ -74,14 +74,57 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
 
   static bool _snapshotExtensionRegistered = false;
 
+  /// The observers the snapshot is read from: those that have observed
+  /// something (an app can run several containers, each with its own
+  /// observer). Not simply every instance — one created inside a build
+  /// method is never attached. Bounded, so test suites that make many
+  /// observers do not retain them all.
+  static final List<RiverpodDevToolsObserver> _snapshotSources = [];
+  static const _maxSnapshotSources = 8;
+  bool _hasObserved = false;
+
+  /// All sources' providers, and their events merged oldest first. Each
+  /// observer's own events keep their order.
+  static Map<String, Object?> _snapshotExtensionResult() {
+    final providers = <Object?>[];
+    final queues = <List<Map<String, Object?>>>[];
+    for (final source in _snapshotSources) {
+      final snapshot = source._devToolsSnapshot();
+      providers.addAll(snapshot['providers']! as List<Object?>);
+      queues.add(snapshot['events']! as List<Map<String, Object?>>);
+    }
+    final next = List<int>.filled(queues.length, 0);
+    final events = <Map<String, Object?>>[];
+    while (true) {
+      int? oldest;
+      for (var i = 0; i < queues.length; i++) {
+        if (next[i] >= queues[i].length) continue;
+        if (oldest == null ||
+            (queues[i][next[i]]['timestamp']! as int) <
+                (queues[oldest][next[oldest]]['timestamp']! as int)) {
+          oldest = i;
+        }
+      }
+      if (oldest == null) break;
+      events.add(queues[oldest][next[oldest]++]);
+    }
+    return {'version': 1, 'providers': providers, 'events': events};
+  }
+
+  @visibleForTesting
+  static void resetSnapshotSourcesForTesting() => _snapshotSources.clear();
+
+  @visibleForTesting
+  static Map<String, Object?> devToolsSnapshotExtensionResultForTesting() =>
+      _snapshotExtensionResult();
+
   static void _registerSnapshotExtension() {
     if (_snapshotExtensionRegistered) return;
     try {
       developer.registerExtension(snapshotExtensionName,
           (method, parameters) async {
-        final snapshot = _commandTarget?._devToolsSnapshot() ??
-            {'version': 1, 'providers': const [], 'events': const []};
-        return developer.ServiceExtensionResponse.result(jsonEncode(snapshot));
+        return developer.ServiceExtensionResponse.result(
+            jsonEncode(_snapshotExtensionResult()));
       });
       _snapshotExtensionRegistered = true;
     } catch (error) {
@@ -880,6 +923,13 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
     Map<String, Object?> data, {
     bool isStateReset = false,
   }) {
+    if (!_hasObserved) {
+      _hasObserved = true;
+      _snapshotSources.add(this);
+      if (_snapshotSources.length > _maxSnapshotSources) {
+        _snapshotSources.removeAt(0);
+      }
+    }
     developer.postEvent('riverpod:$kind', data);
     if (kDebugMode) {
       _httpServer.addEvent(

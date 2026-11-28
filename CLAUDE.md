@@ -52,7 +52,9 @@ RiverpodDevToolsObserver ──event──┤    (VM service Extension stream)  
   restart (new main isolate) the UI first calls the
   `ext.riverpod_devtools.snapshot` service extension (debug only; it reads
   the HTTP server's buffer and snapshot), replays its events by `seq`, and
-  skips live events whose `seq` it already applied.
+  skips live copies of the events the snapshot held. `seq` is per observer
+  and an app may run several, so never compare `seq` across events to drop or
+  order them.
 - **Path 2 (MCP):** the observer feeds an in-app HTTP server; the separate
   `riverpod_devtools_mcp` process discovers it (probes the port range),
   fetches `/logs` `/providers` `/graph` `/stats`, and reshapes payloads via
