@@ -128,4 +128,68 @@ final doubledProvider = Provider<int>((ref) {
         (json['providers'] as List).map((p) => p['name'] as String).toList();
     expect(names, ['aProvider']);
   });
+
+  group('generated names follow the project setup (#141)', () {
+    const notifier = '''
+@riverpod
+class CounterNotifier extends _\$CounterNotifier {
+  @override
+  int build() => 0;
+}
+''';
+
+    Future<List<Object?>> analyzedNames() async {
+      final result = await RiverpodAnalyzer().analyze();
+      expect(result.success, isTrue, reason: result.error);
+      final json = jsonDecode(
+        File('${tempDir.path}/lib/riverpod_dependencies.json')
+            .readAsStringSync(),
+      ) as Map<String, Object?>;
+      return [for (final p in json['providers'] as List) (p as Map)['name']];
+    }
+
+    void lockGenerator(String version) {
+      File('${tempDir.path}/pubspec.lock').writeAsStringSync('''
+packages:
+  riverpod_generator:
+    dependency: "direct dev"
+    description:
+      name: riverpod_generator
+      url: "https://pub.dev"
+    source: hosted
+    version: "$version"
+''');
+    }
+
+    test('riverpod_generator 3.x+ in pubspec.lock strips Notifier', () async {
+      libFile('a.dart', notifier);
+      lockGenerator('4.0.10');
+      expect(await analyzedNames(), ['counterProvider']);
+    });
+
+    test('riverpod_generator 2.x in pubspec.lock keeps it', () async {
+      libFile('a.dart', notifier);
+      lockGenerator('2.6.5');
+      expect(await analyzedNames(), ['counterNotifierProvider']);
+    });
+
+    test('no pubspec.lock assumes the current generator', () async {
+      libFile('a.dart', notifier);
+      expect(await analyzedNames(), ['counterProvider']);
+    });
+
+    test('build.yaml options are honored', () async {
+      libFile('a.dart', notifier);
+      lockGenerator('4.0.10');
+      File('${tempDir.path}/build.yaml').writeAsStringSync('''
+targets:
+  \$default:
+    builders:
+      riverpod_generator:
+        options:
+          provider_name_suffix: "Pod"
+''');
+      expect(await analyzedNames(), ['counterPod']);
+    });
+  });
 }

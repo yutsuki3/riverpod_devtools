@@ -15,6 +15,27 @@
   string, ends a cut collection with a marker such as `"… 99900 more items"`,
   and is flagged `lossy`. A huge plain collection is no longer converted to one
   long string just to be cut.
+- **Fix: MCP tool calls no longer hang when the app does not answer.** Only
+  opening the connection had a time limit, so a call to an app that accepted
+  the connection but never replied (typically one paused at a breakpoint) could
+  wait forever. A whole request, body included, now ends after 10 seconds with
+  an `isError` result that says the app is probably paused in the debugger, and
+  for `invalidate_provider` / `set_provider_value` that the command may still
+  be applied once it resumes. App discovery is bounded the same way.
+- **Fix: the analyzer names `@riverpod` providers the way riverpod_generator
+  does.** riverpod_generator 3.0+ strips a trailing `Notifier`
+  (`CounterNotifier` -> `counterProvider`), but the analyzer recorded
+  `counterNotifierProvider`, so those providers showed "Provider Name Mismatch"
+  and had no dependency data. The analyzer now reads the generator version from
+  `pubspec.lock` and its naming options (`provider_name_prefix` / `_suffix`,
+  the family variants, `provider_name_strip_pattern`) from `build.yaml`, and
+  honors `@Riverpod(name: ...)`. Re-run `dart run riverpod_devtools:analyze`.
+- **Fix: the analyzer records the right provider for `.notifier`, `.future`
+  and family calls.** `ref.watch(counterProvider.notifier)` was recorded as a
+  dependency on `notifier`, `userProvider.future` as `future`, and a family call
+  such as `ref.watch(userFamily(1))` was not recorded at all. They now resolve to
+  `counterProvider`, `userProvider` and `userFamily` (import prefixes and
+  `.select(...)` still work). Re-run `dart run riverpod_devtools:analyze`.
 
 ## 1.2.0
 
