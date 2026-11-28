@@ -47,7 +47,12 @@ RiverpodDevToolsObserver ──event──┤    (VM service Extension stream)  
 ```
 
 - **Path 1 (UI):** `postEvent` → the extension package's `InspectorNotifier`
-  decodes events into typed models and renders them.
+  decodes events into typed models and renders them. The stream only carries
+  what happens after DevTools subscribes, so on connect and after a hot
+  restart (new main isolate) the UI first calls the
+  `ext.riverpod_devtools.snapshot` service extension (debug only; it reads
+  the HTTP server's buffer and snapshot), replays its events by `seq`, and
+  skips live events whose `seq` it already applied.
 - **Path 2 (MCP):** the observer feeds an in-app HTTP server; the separate
   `riverpod_devtools_mcp` process discovers it (probes the port range),
   fetches `/logs` `/providers` `/graph` `/stats`, and reshapes payloads via
@@ -60,6 +65,8 @@ about which one you mean.
 
 HTTP endpoints: `/ping`, `/logs`, `/providers`, `/graph`, `/stats`,
 `POST /commands`, `DELETE /logs`.
+Service extensions (DevTools UI): `ext.riverpod_devtools.command`,
+`ext.riverpod_devtools.snapshot`.
 MCP tools: `list_riverpod_apps`, `get_riverpod_logs`, `get_provider_state`,
 `get_dependency_graph`, `get_provider_stats`, `invalidate_provider`,
 `set_provider_value`, `clear_riverpod_logs`.

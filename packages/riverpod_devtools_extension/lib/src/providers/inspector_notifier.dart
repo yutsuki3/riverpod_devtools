@@ -173,6 +173,21 @@ class InspectorNotifier extends ChangeNotifier {
   StreamSubscription? _extensionSubscription;
   Timer? _flashTimer;
 
+  /// Resync state (#147). The extension stream only carries what happens
+  /// after we subscribe, so on connect — and when a hot restart replaces
+  /// the main isolate — the app's snapshot is loaded first.
+  static const _snapshotExtension = 'ext.riverpod_devtools.snapshot';
+  VmService? _service;
+  String? _isolateId;
+
+  /// Highest `seq` applied from the current isolate; older or repeated
+  /// events (e.g. ones the snapshot already covered) are skipped.
+  int? _maxSeq;
+
+  /// Live events that arrive while the snapshot is loading.
+  bool _loadingSnapshot = false;
+  final List<(String, Map<String, dynamic>)> _queuedEvents = [];
+
   InspectorNotifier();
 
   void initialize() {
@@ -181,6 +196,11 @@ class InspectorNotifier extends ChangeNotifier {
 
   @override
   void dispose() {
+    if (_watchingService) {
+      serviceManager.isolateManager.mainIsolate
+          .removeListener(_onMainIsolateChanged);
+      serviceManager.connectedState.removeListener(_onConnectionChanged);
+    }
     _extensionSubscription?.cancel();
     _flashTimer?.cancel();
     _statsThrottleTimer?.cancel();
@@ -546,23 +566,183 @@ class InspectorNotifier extends ChangeNotifier {
     };
   }
 
-  Future<void> _subscribeToEvents() async {
-    await serviceManager.onServiceAvailable;
-    final service = serviceManager.service!;
-    const streamId = 'Extension';
-    await service.streamListen(streamId);
+  bool _watchingService = false;
 
+  Future<void> _subscribeToEvents() async {
+    final service = await serviceManager.onServiceAvailable;
+    _isolateId = serviceManager.isolateManager.mainIsolate.value?.id;
+    serviceManager.isolateManager.mainIsolate
+        .addListener(_onMainIsolateChanged);
+    serviceManager.connectedState.addListener(_onConnectionChanged);
+    _watchingService = true;
+    await _listenTo(service);
+  }
+
+  Future<void> _listenTo(VmService service) async {
+    await _extensionSubscription?.cancel();
+    _service = service;
+    try {
+      await service.streamListen('Extension');
+    } catch (_) {
+      // Already subscribed on this connection.
+    }
     _extensionSubscription = service.onExtensionEvent.listen((Event event) {
       final kind = event.extensionKind;
       if (kind == null || !kind.startsWith('riverpod:')) return;
-      handleExtensionEvent(kind, event.extensionData?.data ?? {});
+      // Events of an isolate other than the current main one are either
+      // stragglers from before a hot restart or arrive before we noticed the
+      // switch; the snapshot loaded on the switch covers the latter.
+      final isolateId = event.isolate?.id;
+      if (_isolateId != null && isolateId != null && isolateId != _isolateId) {
+        return;
+      }
+      receiveLiveEvent(kind, event.extensionData?.data ?? {});
     });
+    await _loadSnapshot();
+  }
+
+  /// A hot restart runs the app in a new main isolate: start over from its
+  /// snapshot. Its observer may not be registered yet, so retry for a while.
+  void _onMainIsolateChanged() {
+    final id = serviceManager.isolateManager.mainIsolate.value?.id;
+    if (id == null || id == _isolateId) return;
+    final hadIsolate = _isolateId != null;
+    _isolateId = id;
+    if (hadIsolate) resetForNewIsolate();
+    unawaited(_loadSnapshot(attempts: 10));
+  }
+
+  /// After a reconnect the old subscription is dead: subscribe again.
+  void _onConnectionChanged() {
+    final service = serviceManager.service;
+    if (!serviceManager.connectedState.value.connected ||
+        service == null ||
+        identical(service, _service)) {
+      return;
+    }
+    resetForNewIsolate();
+    _isolateId = serviceManager.isolateManager.mainIsolate.value?.id;
+    unawaited(_listenTo(service));
+  }
+
+  Future<void> _loadSnapshot({int attempts = 1}) async {
+    final service = _service;
+    final isolateId = _isolateId;
+    if (service == null || isolateId == null) return;
+    _loadingSnapshot = true;
+    try {
+      for (var i = 0; i < attempts; i++) {
+        try {
+          final response = await service.callServiceExtension(
+            _snapshotExtension,
+            isolateId: isolateId,
+          );
+          if (isolateId != _isolateId) return;
+          final json = response.json;
+          if (json != null) applySnapshot(json);
+          return;
+        } catch (_) {
+          // Not registered (yet): an older observer, a non-debug build, or
+          // a freshly restarted isolate that has not created it so far.
+          if (isolateId != _isolateId) return;
+          if (i + 1 < attempts) {
+            await Future<void>.delayed(const Duration(milliseconds: 500));
+          }
+        }
+      }
+    } finally {
+      if (isolateId == _isolateId) _drainQueuedEvents();
+    }
+  }
+
+  void _drainQueuedEvents() {
+    _loadingSnapshot = false;
+    final queued = List.of(_queuedEvents);
+    _queuedEvents.clear();
+    for (final (kind, data) in queued) {
+      _applyIfNew(kind, data);
+    }
+  }
+
+  /// A live `riverpod:*` event: queued while the snapshot loads, otherwise
+  /// applied unless an event with the same or a later `seq` already was.
+  @visibleForTesting
+  void receiveLiveEvent(String kind, Map<String, dynamic> data) {
+    if (_loadingSnapshot) {
+      _queuedEvents.add((kind, data));
+      return;
+    }
+    _applyIfNew(kind, data);
+  }
+
+  void _applyIfNew(String kind, Map<String, dynamic> data) {
+    final seq = data['seq'];
+    if (seq is int) {
+      final max = _maxSeq;
+      if (max != null && seq <= max) return;
+      _maxSeq = seq;
+    }
+    handleExtensionEvent(kind, data);
+  }
+
+  /// Loads the app's snapshot (`ext.riverpod_devtools.snapshot`): replays
+  /// its buffered events in `seq` order, then adds the live providers whose
+  /// events were already evicted — without inventing log entries for them.
+  @visibleForTesting
+  void applySnapshot(Map<String, dynamic> snapshot) {
+    final events = [
+      for (final e in snapshot['events'] as List? ?? const [])
+        if (e is Map) Map<String, dynamic>.from(e),
+    ]..sort((a, b) => ((a['seq'] as int?) ?? 0).compareTo(
+          (b['seq'] as int?) ?? 0,
+        ));
+    for (final event in events) {
+      final type = event['type'];
+      if (type is String) _applyIfNew('riverpod:$type', event);
+    }
+
+    for (final raw in snapshot['providers'] as List? ?? const []) {
+      if (raw is! Map) continue;
+      final entry = Map<String, dynamic>.from(raw);
+      final name = entry['provider'];
+      if (name is! String) continue;
+      final known = _state.providers[name];
+      if (known != null && known.status == ProviderStatus.active) continue;
+      handleExtensionEvent('riverpod:provider_added', entry, record: false);
+      if (entry['status'] == 'failed' && entry['error'] is Map) {
+        handleExtensionEvent('riverpod:provider_failed', entry, record: false);
+      }
+    }
+  }
+
+  /// Clears everything that belongs to the previous isolate. View settings
+  /// (tab, search, split sizes) are kept.
+  @visibleForTesting
+  void resetForNewIsolate() {
+    _eventsByProvider.clear();
+    _processedEventKeys.clear();
+    _disposedProviderTimestamps.clear();
+    _queuedEvents.clear();
+    _maxSeq = null;
+    _setState(_state.copyWith(
+      providers: const {},
+      events: const [],
+      selectedProviderNames: const {},
+      activeTabProviderName: null,
+      expandedEventIds: const {},
+      comparedEventIds: const [],
+    ));
+    notifyListeners();
   }
 
   /// Applies one `riverpod:*` extension event to the inspector state. Visible
   /// for tests, which have no live service connection to receive events from.
   @visibleForTesting
-  void handleExtensionEvent(String kind, Map<String, dynamic> data) {
+  void handleExtensionEvent(
+    String kind,
+    Map<String, dynamic> data, {
+    bool record = true,
+  }) {
     final providerName = data['provider'] as String? ?? 'Unknown';
     final providerId = data['providerId'] as String? ?? 'Unknown';
     final rawValue = data['newValue'] ?? data['value'];
@@ -662,13 +842,15 @@ class InspectorNotifier extends ChangeNotifier {
       eventKey = '$kind:$providerId:$valueString';
     }
 
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
-    final dedupExpiry = _processedEventKeys[eventKey];
-    if (dedupExpiry != null && nowMs < dedupExpiry) return;
-    if (_processedEventKeys.length >= _dedupPruneThreshold) {
-      _processedEventKeys.removeWhere((_, expiry) => expiry <= nowMs);
+    if (record) {
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final dedupExpiry = _processedEventKeys[eventKey];
+      if (dedupExpiry != null && nowMs < dedupExpiry) return;
+      if (_processedEventKeys.length >= _dedupPruneThreshold) {
+        _processedEventKeys.removeWhere((_, expiry) => expiry <= nowMs);
+      }
+      _processedEventKeys[eventKey] = nowMs + _dedupWindowMs;
     }
-    _processedEventKeys[eventKey] = nowMs + _dedupWindowMs;
 
     final eventTimestamp = timestamp != null
         ? DateTime.fromMillisecondsSinceEpoch(timestamp)
@@ -801,6 +983,13 @@ class InspectorNotifier extends ChangeNotifier {
       if (!isStateReset) {
         _disposedProviderTimestamps[providerName] = eventTimestamp;
       }
+    }
+
+    if (!record) {
+      // Snapshot-only provider: update the list, log nothing.
+      _setState(_state.copyWith(providers: newProviders));
+      notifyListeners();
+      return;
     }
 
     if (newEvent != null) {
