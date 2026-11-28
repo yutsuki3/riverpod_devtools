@@ -40,3 +40,65 @@ Future<AppResponse> requestApp(
     client.close(force: true);
   }
 }
+
+/// What a `/ping` probe of one port found.
+sealed class PingResult {
+  const PingResult();
+}
+
+/// A riverpod_devtools app answered; [app] is its summary for discovery.
+final class PingFound extends PingResult {
+  const PingFound(this.app);
+  final Map<String, Object?> app;
+}
+
+/// Nothing usable is listening (closed port, or another service).
+final class PingAbsent extends PingResult {
+  const PingAbsent();
+}
+
+/// Something accepted the connection but did not answer in time — most
+/// likely a riverpod_devtools app paused in the debugger.
+final class PingUnresponsive extends PingResult {
+  const PingUnresponsive();
+}
+
+/// Probes `/ping` on [port]. Each step is bounded by [timeout].
+Future<PingResult> pingApp(
+  int port, {
+  Duration timeout = const Duration(seconds: 1),
+}) async {
+  final client = HttpClient()..connectionTimeout = timeout;
+  try {
+    final HttpClientRequest request;
+    try {
+      request = await client
+          .getUrl(Uri(scheme: 'http', host: 'localhost', port: port, path: '/ping'))
+          .timeout(timeout);
+    } catch (_) {
+      return const PingAbsent();
+    }
+    // Connected: from here on, silence means the app cannot answer.
+    try {
+      final response = await request.close().timeout(timeout);
+      if (response.statusCode != 200) return const PingAbsent();
+      final body =
+          await response.transform(utf8.decoder).join().timeout(timeout);
+      final decoded = jsonDecode(body);
+      if (decoded is Map && decoded['riverpodDevtools'] == true) {
+        return PingFound({
+          'port': port,
+          'providerCount': decoded['providerCount'],
+          'eventCount': decoded['eventCount'],
+        });
+      }
+      return const PingAbsent();
+    } on TimeoutException {
+      return const PingUnresponsive();
+    } catch (_) {
+      return const PingAbsent();
+    }
+  } finally {
+    client.close(force: true);
+  }
+}

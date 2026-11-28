@@ -305,9 +305,10 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
         TextContent(
           text:
               apps.isEmpty
-                  ? 'No running Flutter apps with riverpod_devtools were found on '
-                      'ports $riverpodDevToolsMcpPort–'
-                      '${riverpodDevToolsMcpPort + riverpodDevToolsMcpPortCount - 1}.'
+                  ? _pausedAppHint ??
+                      'No running Flutter apps with riverpod_devtools were found on '
+                          'ports $riverpodDevToolsMcpPort–'
+                          '${riverpodDevToolsMcpPort + riverpodDevToolsMcpPortCount - 1}.'
                   : jsonEncode({'apps': apps}),
         ),
       ],
@@ -525,6 +526,12 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
 
     final apps = await _discoveryCache.get();
     if (apps.isEmpty) {
+      if (_pausedAppHint case final hint?) {
+        return (
+          null,
+          CallToolResult(content: [TextContent(text: hint)], isError: true),
+        );
+      }
       return (
         null,
         CallToolResult(
@@ -564,50 +571,32 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
     );
   }
 
+  /// Ports that accepted the connection during the last scan but did not
+  /// answer `/ping` — most likely an app paused in the debugger.
+  List<int> _unresponsivePorts = const [];
+
   /// Probes every port in the range and returns the `/ping` payloads of the
   /// apps that respond.
   Future<List<Map<String, Object?>>> _discoverApps() async {
-    // One client for the whole scan instead of one per port.
-    final client = io.HttpClient();
-    try {
-      final found = await Future.wait(
-        riverpodDevToolsMcpPorts.map((port) => _pingPort(client, port)),
-      );
-      return [
-        for (final app in found)
-          if (app != null) app,
-      ];
-    } finally {
-      client.close(force: true);
-    }
+    final results = await Future.wait(riverpodDevToolsMcpPorts.map(pingApp));
+    final ports = riverpodDevToolsMcpPorts.toList();
+    _unresponsivePorts = [
+      for (var i = 0; i < results.length; i++)
+        if (results[i] is PingUnresponsive) ports[i],
+    ];
+    return [
+      for (final result in results)
+        if (result case PingFound(:final app)) app,
+    ];
   }
 
-  Future<Map<String, Object?>?> _pingPort(io.HttpClient client, int port) async {
-    try {
-      final req = await client
-          .getUrl(
-            Uri(scheme: 'http', host: 'localhost', port: port, path: '/ping'),
-          )
-          .timeout(const Duration(seconds: 1));
-      final response = await req.close().timeout(const Duration(seconds: 1));
-      if (response.statusCode != 200) return null;
-      // Bounded too: headers can arrive and the body then stall.
-      final body = await response
-          .transform(utf8.decoder)
-          .join()
-          .timeout(const Duration(seconds: 1));
-      final decoded = jsonDecode(body);
-      if (decoded is Map && decoded['riverpodDevtools'] == true) {
-        return {
-          'port': port,
-          'providerCount': decoded['providerCount'],
-          'eventCount': decoded['eventCount'],
-        };
-      }
-      return null;
-    } catch (_) {
-      return null;
-    }
+  /// Why no app was found, when a port did accept the connection.
+  String? get _pausedAppHint {
+    if (_unresponsivePorts.isEmpty) return null;
+    final ports = _unresponsivePorts.join(', ');
+    return 'Port(s) $ports accepted the connection but did not answer. If that '
+        'is your app, it is most likely paused in the debugger (a breakpoint '
+        'or an exception): resume it and retry, or pass "port" to wait for it.';
   }
 
   Future<CallToolResult> _request(

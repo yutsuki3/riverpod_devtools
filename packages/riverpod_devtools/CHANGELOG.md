@@ -30,7 +30,9 @@
   wait forever. A whole request, body included, now ends after 10 seconds with
   an `isError` result that says the app is probably paused in the debugger, and
   for `invalidate_provider` / `set_provider_value` that the command may still
-  be applied once it resumes. App discovery is bounded the same way.
+  be applied once it resumes. App discovery is bounded the same way, and when
+  no app answers but a port accepted the connection, the tools say that the
+  app is probably paused instead of "no app found".
 - **Fix: the analyzer names `@riverpod` providers the way riverpod_generator
   does.** riverpod_generator 3.0+ strips a trailing `Notifier`
   (`CounterNotifier` -> `counterProvider`), but the analyzer recorded
