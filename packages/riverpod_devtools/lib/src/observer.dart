@@ -11,6 +11,13 @@ import 'trigger_tracker.dart';
 import 'utils/serialization.dart';
 import 'utils/stack_trace_utils.dart';
 
+/// What a state command needs to act on one provider instance.
+typedef _CommandTarget = ({
+  WeakReference<Object> container,
+  Object provider,
+  String name,
+});
+
 /// A disposal awaiting classification. [key] matches it with a later
 /// `didUnmountProvider`; [isAlive] is evaluated when it is posted.
 typedef _PendingDisposal = ({
@@ -268,48 +275,54 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
       _routeDevToolsCommand(action, target);
 
   /// Command targets: the provider *definition* (and its owning container)
-  /// keyed by a stable, session-unique [instanceId] — NOT by display name,
-  /// which can collide (two unnamed `Provider<int>`s, or two providers that
-  /// share a `name:`). Keying by name silently overwrote one with the
-  /// other, so a command could hit the wrong provider; keying by instanceId
-  /// keeps every distinct provider addressable.
+  /// keyed by [instanceId] — NOT by display name, which can collide (two
+  /// unnamed `Provider<int>`s, two providers sharing a `name:`, or one
+  /// provider overridden in a child container).
   ///
   /// A provider definition is stable and can be invalidated / read at any
   /// time, so — unlike a snapshot of "what is live right now" — this is kept
   /// across dispose. That is what makes a second invalidate/refresh work:
   /// invalidate itself disposes the provider, and its rebuild is not always
-  /// reported back before the next command, so a liveness snapshot would
-  /// spuriously report the still-in-use provider as gone. Bounded by
-  /// [_maxCommandTargets] with FIFO eviction so long-lived apps with high
-  /// family-instance churn don't grow this without limit.
-  final Map<String, ({Object container, Object provider, String name})>
-      _commandTargets = {};
+  /// reported back before the next command. The container is held weakly, so
+  /// a discarded child scope is not kept alive. Bounded by
+  /// [_maxCommandTargets] with FIFO eviction.
+  final Map<String, _CommandTarget> _commandTargets = {};
 
-  /// Assigns a stable [instanceId] to each distinct provider *object*,
-  /// reusing it whenever the same object is seen again (identity keys, so
-  /// two `==`-equal-but-distinct providers still get separate ids). This is
-  /// what makes unnamed / same-named providers individually addressable.
-  final Map<Object, String> _instanceIdByProvider =
-      HashMap<Object, String>(equals: identical, hashCode: identityHashCode);
+  /// The [instanceId] of each provider *object* per owning container (state is
+  /// per pair: a child scope's override is a different instance). Keyed
+  /// weakly by container, then by identity, so two `==`-equal-but-distinct
+  /// providers still get separate ids.
+  final Expando<Map<Object, String>> _instanceIds = Expando();
+
+  /// Stands in for the container when Riverpod does not provide one.
+  final Object _noContainer = Object();
 
   /// Display name → the instanceIds currently sharing it. A name with more
   /// than one live id is ambiguous: a command that targets it by name is
   /// rejected in favor of the exact instanceId.
   final Map<String, Set<String>> _instanceIdsByName = {};
 
-  int _instanceOrdinal = 0;
+  /// Shared by all observers: ids must not repeat within the app, since
+  /// DevTools shows every observer's providers together.
+  static int _instanceOrdinal = 0;
 
   static const int _maxCommandTargets = 2048;
 
-  /// Returns the stable [instanceId] for [provider], assigning one (and
-  /// registering it under [displayName]) the first time the object is seen.
-  /// Null only when [provider] is null.
-  String? _instanceIdFor(dynamic provider, String displayName) {
+  /// Returns the stable [instanceId] for [provider] in [container], assigning
+  /// one (and registering it under [displayName]) the first time the pair is
+  /// seen. Null only when [provider] is null.
+  String? _instanceIdFor(
+    dynamic provider,
+    String displayName,
+    Object? container,
+  ) {
     if (provider == null) return null;
-    final existing = _instanceIdByProvider[provider as Object];
+    final ids = _instanceIds[container ?? _noContainer] ??=
+        HashMap<Object, String>.identity();
+    final existing = ids[provider as Object];
     if (existing != null) return existing;
     final id = 'p${_instanceOrdinal++}';
-    _instanceIdByProvider[provider] = id;
+    ids[provider] = id;
     _instanceIdsByName.putIfAbsent(displayName, () => <String>{}).add(id);
     return id;
   }
@@ -335,7 +348,7 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
     // the last to be evicted.
     _commandTargets.remove(instanceId);
     _commandTargets[instanceId] = (
-      container: container,
+      container: WeakReference<Object>(container),
       provider: provider as Object,
       name: displayName,
     );
@@ -355,22 +368,28 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
       ids.remove(oldestId);
       if (ids.isEmpty) _instanceIdsByName.remove(evicted.name);
     }
-    _instanceIdByProvider.remove(evicted.provider);
+    final container = evicted.container.target;
+    if (container != null) _instanceIds[container]?.remove(evicted.provider);
   }
 
   /// Resolves a command [target] — either an exact instanceId or a provider
   /// display name — to a single command-target entry, or an error map when
   /// it is unknown or the name is ambiguous.
-  ({String id, ({Object container, Object provider, String name}) entry})?
-      _resolveTarget(String target, List<Map<String, Object?>> errorOut) {
+  ({String id, _CommandTarget entry})? _resolveTarget(
+    String target,
+    List<Map<String, Object?>> errorOut,
+  ) {
     // Exact instanceId wins (unambiguous by construction).
     final direct = _commandTargets[target];
     if (direct != null) return (id: target, entry: direct);
 
-    final ids = (_instanceIdsByName[target] ?? const <String>{})
-        .where(_commandTargets.containsKey)
-        .toList();
-    if (ids.isEmpty) {
+    // Instances whose container still exists, oldest seen first.
+    final known = [
+      for (final entry in _commandTargets.entries)
+        if (entry.value.name == target && entry.value.container.target != null)
+          entry.key,
+    ];
+    if (known.isEmpty) {
       errorOut.add({
         'status': 'error',
         'message': 'Provider "$target" is unknown '
@@ -378,19 +397,26 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
       });
       return null;
     }
-    if (ids.length > 1) {
-      ids.sort();
+    // A name is ambiguous only among live instances; a disposed child scope
+    // must not block the one still running.
+    final live = [
+      for (final id in known)
+        if (_httpServer.providerSnapshot(provider: id).isNotEmpty) id,
+    ];
+    if (live.length > 1) {
+      live.sort();
       errorOut.add({
         'status': 'error',
         'message': 'Provider name "$target" is ambiguous — '
-            '${ids.length} providers share it. Pass one of these instanceIds '
-            'as "provider" instead: ${ids.join(', ')}.',
+            '${live.length} providers share it. Pass one of these instanceIds '
+            'as "provider" instead: ${live.join(', ')}.',
         'ambiguous': true,
-        'candidates': ids,
+        'candidates': live,
       });
       return null;
     }
-    return (id: ids.single, entry: _commandTargets[ids.single]!);
+    final id = live.isNotEmpty ? live.single : known.last;
+    return (id: id, entry: _commandTargets[id]!);
   }
 
   /// Executes a state command coming from DevTools (service extension) or
@@ -418,7 +444,13 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
       return _executeSet(entry, resolved.id, value);
     }
     try {
-      final dynamic container = entry.container;
+      final dynamic container = entry.container.target;
+      if (container == null) {
+        return {
+          'status': 'error',
+          'message': 'The container of "${entry.name}" no longer exists.',
+        };
+      }
       final dynamic provider = entry.provider;
       _commandResetUntil[resolved.id] =
           DateTime.now().millisecondsSinceEpoch + _commandResetGraceMs;
@@ -447,7 +479,7 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
   /// is a primitive; everything else is rejected with `supported: false`
   /// rather than guessed at. Reuses [_resolveTarget]'s result via [entry].
   Map<String, Object?> _executeSet(
-    ({Object container, Object provider, String name}) entry,
+    _CommandTarget entry,
     String instanceId,
     Object? value,
   ) {
@@ -461,7 +493,13 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
       };
     }
 
-    final dynamic container = entry.container;
+    final dynamic container = entry.container.target;
+    if (container == null) {
+      return {
+        'status': 'error',
+        'message': 'The container of "${entry.name}" no longer exists.',
+      };
+    }
     final dynamic provider = entry.provider;
 
     dynamic notifier;
@@ -590,7 +628,11 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
     _flushPendingDisposals();
     final provider = _getProvider(context);
     final id = _identify(provider);
-    final instanceId = _instanceIdFor(provider, id.displayName);
+    final instanceId = _instanceIdFor(
+      provider,
+      id.displayName,
+      _getContainer(context, arg3),
+    );
 
     if (instanceId != null) {
       _trackCommandTarget(context, provider, instanceId, id.displayName, arg3);
@@ -617,7 +659,11 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
     _flushPendingDisposals();
     final provider = _getProvider(context);
     final id = _identify(provider);
-    final instanceId = _instanceIdFor(provider, id.displayName);
+    final instanceId = _instanceIdFor(
+      provider,
+      id.displayName,
+      _getContainer(context, arg4),
+    );
 
     // Keep the command target's container reference fresh on updates too,
     // not just on the initial add.
@@ -657,7 +703,11 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
     _flushPendingDisposals();
     final provider = _getProvider(context);
     final id = _identify(provider);
-    final instanceId = _instanceIdFor(provider, id.displayName);
+    final instanceId = _instanceIdFor(
+      provider,
+      id.displayName,
+      _getContainer(context, arg4),
+    );
 
     _postEvent('provider_failed', {
       ..._buildProviderEventData(provider, id, instanceId),
@@ -678,7 +728,11 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
     _flushPendingDisposals();
     final provider = _getProvider(context);
     final id = _identify(provider);
-    final instanceId = _instanceIdFor(provider, id.displayName);
+    final instanceId = _instanceIdFor(
+      provider,
+      id.displayName,
+      _getContainer(context, arg2),
+    );
 
     // Intentionally NOT removing from _commandTargets: the definition stays
     // a valid invalidate/refresh target (invalidate disposes then rebuilds
