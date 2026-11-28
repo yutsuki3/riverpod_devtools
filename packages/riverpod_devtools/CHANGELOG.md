@@ -1,5 +1,13 @@
 ## Unreleased
 
+- **Fix: the analyzer names `@riverpod` providers the way riverpod_generator
+  does.** riverpod_generator 3.0+ strips a trailing `Notifier`
+  (`CounterNotifier` -> `counterProvider`), but the analyzer recorded
+  `counterNotifierProvider`, so those providers showed "Provider Name Mismatch"
+  and had no dependency data. The analyzer now reads the generator version from
+  `pubspec.lock` and its naming options (`provider_name_prefix` / `_suffix`,
+  the family variants, `provider_name_strip_pattern`) from `build.yaml`, and
+  honors `@Riverpod(name: ...)`. Re-run `dart run riverpod_devtools:analyze`.
 - **Fix: the analyzer records the right provider for `.notifier`, `.future`
   and family calls.** `ref.watch(counterProvider.notifier)` was recorded as a
   dependency on `notifier`, `userProvider.future` as `future`, and a family call
