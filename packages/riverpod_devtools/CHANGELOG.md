@@ -1,4 +1,4 @@
-## Unreleased
+## 1.2.0
 
 - **Security: the debug-mode HTTP server now refuses requests from web
   pages.** It is bound to loopback, but a page open in a browser on the same
@@ -21,17 +21,6 @@
   listens to still reads as disposed.
 - **Example app:** its providers now declare `name:`, so it shows readable names
   and its dependencies.
-- **DevTools: "Copy for AI" says how to fix a failed dependency load.** When
-  `riverpod_dependencies.json` failed to load, the brief gave only the parse
-  error, unlike the other "unavailable" cases. It now also says to regenerate
-  the file with `dart run riverpod_devtools:analyze` and hot-restart, matching
-  the in-app hint.
-- **Fix: package is now WASM / Web compatible on pub.dev.** The observer imported
-  `package:flutter_riverpod`, which pulls in `flutter_test` → `dart:io` and made
-  pana mark the package as not Web/WASM compatible. It now imports
-  `package:riverpod/riverpod.dart` (added as a direct dependency; same
-  `>=2.3.0 <4.0.0` range). Also fixed an unescaped `<primitive>` in a doc comment
-  (`unintended_html_in_doc_comment` lint).
 - **Fix: a `sinceSeq` poll cut short by `limit` now says so.** `limit` keeps
   the most recent events, so `sinceSeq` + `limit` returned only the newest
   ones and the older events in between were skipped with no warning — an AI
@@ -39,14 +28,6 @@
   matching events `limit` left out in an `x-riverpod-omitted-by-limit`
   response header, and `get_riverpod_logs` adds a `Note:` text block for it
   (the event list itself is unchanged).
-- **Fix: MCP no longer loses a provider after `refresh` / `invalidate`.**
-  Riverpod disposes a provider's state on `refresh`/`invalidate` and, when the
-  rebuild yields an equal value, sends no update afterwards. The snapshot
-  dropped the provider on the dispose and never got it back, so
-  `get_provider_state` returned `[]` for a live provider until its next
-  change. A disposal caused by an `invalidate_provider` command now keeps the
-  provider's snapshot entry; real removals (an `autoDispose` provider losing
-  its last listener, a disposed container) still drop it.
 - **DevTools: tooltips on the two icon-only buttons.** The search-clear (✕)
   button and the diff dialog's close button had no label for hover or screen
   readers; they now read "Clear search" and "Close".
@@ -65,7 +46,8 @@
   the error with the top of its stack trace, what it depends on / is used by
   (or why that data is unavailable), and the latest 5 events with their
   `seq` and trigger. The brief is built when you click, so it reflects the
-  live state.
+  live state. When dependency data is unavailable, including because
+  `riverpod_dependencies.json` failed to load, it says how to fix it.
 - **MCP: `get_riverpod_logs` can poll incrementally with `sinceSeq`, and
   reports lost events.** Events already carry a monotonic `seq`, but the only
   time filter was epoch-ms `since`, so following a running app meant
@@ -111,6 +93,12 @@
   making the output reproducible. Only the recorded paths change — provider
   and dependency extraction is untouched. Re-run
   `dart run riverpod_devtools:analyze` once to migrate an existing file.
+- **pub.dev: the library no longer blocks Web / WASM analysis.** The observer
+  imported `package:flutter_riverpod`, which pulls in `flutter_test` →
+  `dart:io` and made pana mark the package as not WASM-compatible. It now
+  imports `package:riverpod/riverpod.dart`, so `riverpod` is a new direct
+  dependency (same `>=2.3.0 <4.0.0` range; no change to your code). Also fixed
+  an unescaped `<primitive>` in a doc comment.
 
 ## 1.1.2
 
