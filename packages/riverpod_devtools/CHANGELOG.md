@@ -9,7 +9,8 @@
   the extension loads the current providers and the buffered events from it,
   then continues with live events, skipping any it already has. When a hot
   restart replaces the main isolate, the inspector is cleared and reloaded. It
-  also subscribes again after a reconnect.
+  also subscribes again after a reconnect. With several observers (e.g. a
+  separate `ProviderContainer`), the snapshot merges all of them.
 
 ## 1.2.1
 
