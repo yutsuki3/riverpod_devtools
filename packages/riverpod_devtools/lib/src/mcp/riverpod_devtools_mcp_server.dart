@@ -7,6 +7,7 @@ import 'package:dart_mcp/server.dart';
 import '../mcp_constants.dart';
 import '../utils/coerce_int.dart';
 import 'app_discovery_cache.dart';
+import 'app_request.dart';
 import 'compact.dart';
 import 'response_status.dart';
 
@@ -577,7 +578,7 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
           if (app != null) app,
       ];
     } finally {
-      client.close();
+      client.close(force: true);
     }
   }
 
@@ -590,7 +591,11 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
           .timeout(const Duration(seconds: 1));
       final response = await req.close().timeout(const Duration(seconds: 1));
       if (response.statusCode != 200) return null;
-      final body = await response.transform(utf8.decoder).join();
+      // Bounded too: headers can arrive and the body then stall.
+      final body = await response
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(seconds: 1));
       final decoded = jsonDecode(body);
       if (decoded is Map && decoded['riverpodDevtools'] == true) {
         return {
@@ -615,47 +620,51 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
     void Function(io.HttpHeaders headers)? onHeaders,
   }) async {
     try {
-      final client = io.HttpClient();
-      try {
-        final req = await client
-            .openUrl(
-              method,
-              Uri(
-                scheme: 'http',
-                host: 'localhost',
-                port: port,
-                path: path,
-                queryParameters:
-                    queryParameters.isEmpty ? null : queryParameters,
-              ),
-            )
-            .timeout(const Duration(seconds: 5));
-        if (body != null) {
-          req.headers.contentType = io.ContentType.json;
-          req.write(body);
-        }
-        final response = await req.close();
-        final responseBody = await response.transform(utf8.decoder).join();
-        if (isFailedResponse(response.statusCode, responseBody)) {
-          // Pass the body through untouched: it names the cause and, for an
-          // ambiguous provider, the candidate instanceIds.
-          return CallToolResult(
-            content: [
-              TextContent(
-                text:
-                    responseBody.isEmpty
-                        ? 'The app answered HTTP ${response.statusCode}.'
-                        : responseBody,
-              ),
-            ],
-            isError: true,
-          );
-        }
-        onHeaders?.call(response.headers);
-        return onSuccess(responseBody);
-      } finally {
-        client.close();
+      final response = await requestApp(
+        Uri(
+          scheme: 'http',
+          host: 'localhost',
+          port: port,
+          path: path,
+          queryParameters: queryParameters.isEmpty ? null : queryParameters,
+        ),
+        method: method,
+        jsonBody: body,
+      );
+      if (isFailedResponse(response.statusCode, response.body)) {
+        // Pass the body through untouched: it names the cause and, for an
+        // ambiguous provider, the candidate instanceIds.
+        return CallToolResult(
+          content: [
+            TextContent(
+              text:
+                  response.body.isEmpty
+                      ? 'The app answered HTTP ${response.statusCode}.'
+                      : response.body,
+            ),
+          ],
+          isError: true,
+        );
       }
+      onHeaders?.call(response.headers);
+      return onSuccess(response.body);
+    } on TimeoutException {
+      // The port is right (it accepted the connection), so keep the cache.
+      return CallToolResult(
+        content: [
+          TextContent(
+            text:
+                'The Flutter app on port $port accepted the connection but did '
+                'not answer within ${appRequestTimeout.inSeconds}s. It is most '
+                'likely paused in the debugger (a breakpoint or an exception); '
+                'resume it and retry.'
+                '${method == 'POST' ? ' The command may still be applied when '
+                        'the app resumes — check get_provider_state before '
+                        'sending it again.' : ''}',
+          ),
+        ],
+        isError: true,
+      );
     } catch (e) {
       // The port we resolved is dead (app stopped, or restarted onto another
       // port). Drop the cached scan so the next call re-discovers instead of

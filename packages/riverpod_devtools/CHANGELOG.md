@@ -1,3 +1,13 @@
+## Unreleased
+
+- **Fix: MCP tool calls no longer hang when the app does not answer.** Only
+  opening the connection had a time limit, so a call to an app that accepted
+  the connection but never replied (typically one paused at a breakpoint) could
+  wait forever. A whole request, body included, now ends after 10 seconds with
+  an `isError` result that says the app is probably paused in the debugger, and
+  for `invalidate_provider` / `set_provider_value` that the command may still
+  be applied once it resumes. App discovery is bounded the same way.
+
 ## 1.2.0
 
 - **Security: the debug-mode HTTP server now refuses requests from web
