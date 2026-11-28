@@ -7,9 +7,12 @@ import 'package:riverpod_devtools/src/cli/analyzer.dart';
 /// [SimpleDependencyExtractor]) — `RiverpodAnalyzer.analyze()` itself now
 /// drives it off a plain `parseFile` unit — so an unresolved `parseString()`
 /// unit is enough to exercise it directly here.
-List<ProviderMetadata> _providersFor(String source) {
+List<ProviderMetadata> _providersFor(
+  String source, {
+  GeneratorNaming naming = GeneratorNaming.v3,
+}) {
   final parsed = parseString(content: source, throwIfDiagnostics: false);
-  final visitor = ProviderVisitor('lib/test.dart');
+  final visitor = ProviderVisitor('lib/test.dart', naming: naming);
   parsed.unit.visitChildren(visitor);
   return visitor.providers;
 }
@@ -127,6 +130,74 @@ class VersionManager {
 }
 ''');
       expect(providers, isEmpty);
+    });
+  });
+
+  // #141: riverpod_generator's naming differs between 2.x and 3.x+.
+  group('ProviderVisitor - generated names', () {
+    const source = '''
+@riverpod
+class CounterNotifier extends _\$CounterNotifier {
+  @override
+  int build() => 0;
+}
+
+@riverpod
+int fetchUserNotifier(Ref ref) => 1;
+
+@riverpod
+class TodoList extends _\$TodoList {
+  @override
+  int build(int id) => id;
+}
+
+@riverpod
+int user(Ref ref, int id) => id;
+
+@Riverpod(name: 'customName')
+int renamed(Ref ref) => 1;
+''';
+
+    List<String> names(GeneratorNaming naming) =>
+        [for (final p in _providersFor(source, naming: naming)) p.name];
+
+    test('3.x+ strips a trailing Notifier by default', () {
+      expect(names(GeneratorNaming.v3), [
+        'counterProvider',
+        'fetchUserProvider',
+        'todoListProvider',
+        'userProvider',
+        'customName',
+      ]);
+    });
+
+    test('2.x keeps the full name', () {
+      expect(names(GeneratorNaming.v2), [
+        'counterNotifierProvider',
+        'fetchUserNotifierProvider',
+        'todoListProvider',
+        'userProvider',
+        'customName',
+      ]);
+    });
+
+    test('build.yaml prefix, suffix and strip pattern are applied', () {
+      final naming = GeneratorNaming.fromOptions(
+        majorVersion: 3,
+        options: {
+          'provider_name_prefix': 'my',
+          'provider_name_suffix': 'Pod',
+          'provider_family_name_suffix': 'Family',
+          'provider_name_strip_pattern': r'^fetch',
+        },
+      );
+      expect(names(naming), [
+        'myCounterNotifierPod',
+        'myUserNotifierPod',
+        'todoListFamily',
+        'userFamily',
+        'customName',
+      ]);
     });
   });
 }

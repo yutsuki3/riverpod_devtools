@@ -109,35 +109,51 @@ class _RefCallVisitor extends RecursiveAstVisitor<void> {
     return null;
   }
 
-  /// Get provider name from an expression
+  /// Members that read a provider in another form (`counterProvider.notifier`,
+  /// `userProvider.future`): the provider is the expression before them.
+  static const _modifiers = {'notifier', 'future', 'stream'};
+
+  /// Methods that derive a listenable from a provider (`x.select(...)`).
+  static const _derivingMethods = {'select', 'selectAsync'};
+
+  /// Get provider name from an expression. Without type resolution an import
+  /// prefix (`providers.counterProvider`) and a modifier
+  /// (`counterProvider.notifier`) look alike, so known modifiers are skipped.
   String? _getProviderNameFromExpression(Expression expr) {
-    // Handle simple identifier: ref.watch(counterProvider)
+    // ref.watch(counterProvider)
     if (expr is SimpleIdentifier) {
       return expr.name;
     }
 
-    // Handle property access: ref.watch(myProviders.counterProvider)
+    // providers.counterProvider, or counterProvider.notifier
+    if (expr is PrefixedIdentifier) {
+      return _modifiers.contains(expr.identifier.name)
+          ? expr.prefix.name
+          : expr.identifier.name;
+    }
+
+    // prefix.counterProvider.notifier, userFamily(1).future
     if (expr is PropertyAccess) {
+      final target = expr.target;
+      if (_modifiers.contains(expr.propertyName.name) && target != null) {
+        return _getProviderNameFromExpression(target);
+      }
       return expr.propertyName.name;
     }
 
-    // Handle prefixed identifier: ref.watch(providers.counterProvider)
-    if (expr is PrefixedIdentifier) {
-      return expr.identifier.name;
-    }
-
-    // Handle method calls (e.g., ref.watch(counterProvider.select(...)))
+    // counterProvider.select(...), or a family call: userFamily(1),
+    // prefix.userFamily(1) (unresolved, a call parses as a method invocation)
     if (expr is MethodInvocation) {
       final target = expr.target;
-      if (target != null) {
+      if (_derivingMethods.contains(expr.methodName.name) && target != null) {
         return _getProviderNameFromExpression(target);
       }
+      return expr.methodName.name;
     }
 
-    // Handle function calls (e.g., ref.watch(counterProvider(id)))
+    // (someExpression)(id)
     if (expr is FunctionExpressionInvocation) {
-      final function = expr.function;
-      return _getProviderNameFromExpression(function);
+      return _getProviderNameFromExpression(expr.function);
     }
 
     return null;

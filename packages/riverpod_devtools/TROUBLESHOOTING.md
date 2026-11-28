@@ -106,6 +106,7 @@
 **Symptoms**: Provider Details shows **Provider Name Mismatch** instead of dependency lists.
 
 **Possible Causes**:
+- A hand-written provider has no `name:` (the most common cause)
 - JSON was loaded, but the runtime provider name does not exactly match any entry in the JSON file (case-sensitive)
 - Analyzer was run against a different codebase than the running app
 - `riverpod_dependencies.json` is stale — regenerated after the analyzer gained
@@ -113,9 +114,11 @@
 
 **Solutions**:
 
-1. Check the provider variable name in your code matches the JSON entry:
+1. Give the provider a `name:` equal to its variable name. Riverpod has no
+   access to variable names at runtime, so an unnamed provider is reported
+   as its type (e.g. `Provider<int>`), which never matches the JSON:
    ```dart
-   final myProvider = Provider(...);  // Name must be "myProvider"
+   final myProvider = Provider((ref) => 0, name: 'myProvider');
    ```
 
 2. Re-run the analyzer after renaming providers:
@@ -139,6 +142,13 @@
    ```bash
    dart run riverpod_devtools:analyze
    ```
+
+5. If only `@riverpod` classes or functions ending in `Notifier` mismatch
+   (`CounterNotifier` shows as `counterProvider` at runtime but the JSON says
+   `counterNotifierProvider`): riverpod_generator 3.0+ strips that suffix. The
+   analyzer follows the generator version in `pubspec.lock` and the
+   `riverpod_generator` options in `build.yaml` since 1.2.1; upgrade and re-run
+   it. `@Riverpod(name: ...)` is honored as well.
 
 ## General DevTools Issues
 

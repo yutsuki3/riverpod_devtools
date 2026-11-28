@@ -7,7 +7,10 @@ import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:path/path.dart' as path;
 
 import '../builder/provider_metadata.dart';
+import 'generator_naming.dart';
 import 'simple_dependency_extractor.dart';
+
+export 'generator_naming.dart' show GeneratorNaming;
 
 class AnalysisResult {
   final bool success;
@@ -56,10 +59,15 @@ class RiverpodAnalyzer {
       }
 
       // Analyze all files
+      final naming = GeneratorNaming.forProject(currentDir.path);
       final allMetadata = <ProviderMetadata>[];
       for (final file in dartFiles) {
         allMetadata.addAll(
-          _analyzeFile(file, _projectRelativePath(file.path, currentDir.path)),
+          _analyzeFile(
+            file,
+            _projectRelativePath(file.path, currentDir.path),
+            naming,
+          ),
         );
       }
 
@@ -107,14 +115,18 @@ class RiverpodAnalyzer {
   // that was entirely unused. On provider-heavy apps that made
   // `dart run riverpod_devtools:analyze` take minutes; a plain parse is
   // proportional to file size only and produces the identical output.
-  List<ProviderMetadata> _analyzeFile(File file, String relativePath) {
+  List<ProviderMetadata> _analyzeFile(
+    File file,
+    String relativePath,
+    GeneratorNaming naming,
+  ) {
     try {
       final result = parseFile(
         path: file.path,
         featureSet: FeatureSet.latestLanguageVersion(),
         throwIfDiagnostics: false,
       );
-      final visitor = ProviderVisitor(relativePath);
+      final visitor = ProviderVisitor(relativePath, naming: naming);
       result.unit.visitChildren(visitor);
       return visitor.providers;
     } catch (_) {
@@ -175,9 +187,10 @@ class RiverpodAnalyzer {
 /// [SimpleDependencyExtractor] is tested.
 class ProviderVisitor extends RecursiveAstVisitor<void> {
   final String filePath;
+  final GeneratorNaming naming;
   final List<ProviderMetadata> providers = [];
 
-  ProviderVisitor(this.filePath);
+  ProviderVisitor(this.filePath, {this.naming = GeneratorNaming.v3});
 
   @override
   void visitTopLevelVariableDeclaration(TopLevelVariableDeclaration node) {
@@ -231,7 +244,11 @@ class ProviderVisitor extends RecursiveAstVisitor<void> {
     if (_hasRiverpodAnnotation(node.metadata)) {
       _addAnnotatedProvider(
         offsetNode: node,
-        name: _generatedProviderName(node.name.lexeme),
+        name: naming.nameFor(
+          node.name.lexeme,
+          isFamily: _functionIsFamily(node),
+          explicitName: _explicitName(node.metadata),
+        ),
         providerType: _inferFunctionProviderType(node),
         dependencySource: node.functionExpression.body,
       );
@@ -246,7 +263,11 @@ class ProviderVisitor extends RecursiveAstVisitor<void> {
       if (className != null) {
         _addAnnotatedProvider(
           offsetNode: node,
-          name: _generatedProviderName(className),
+          name: naming.nameFor(
+            className,
+            isFamily: _classIsFamily(node),
+            explicitName: _explicitName(node.metadata),
+          ),
           providerType: _inferClassProviderType(node),
           dependencySource: node,
         );
@@ -295,11 +316,66 @@ class ProviderVisitor extends RecursiveAstVisitor<void> {
     return false;
   }
 
-  /// riverpod_generator's naming convention: the function/class name with
-  /// its first letter lower-cased, plus a `Provider` suffix.
-  String _generatedProviderName(String sourceName) {
-    if (sourceName.isEmpty) return 'Provider';
-    return '${sourceName[0].toLowerCase()}${sourceName.substring(1)}Provider';
+  /// `@Riverpod(name: 'x')` sets the generated name directly.
+  String? _explicitName(NodeList<Annotation> metadata) {
+    for (final annotation in metadata) {
+      if (annotation.name.name != 'Riverpod') continue;
+      for (final Object? arg in annotation.arguments?.arguments ?? const []) {
+        final dynamic dynArg = arg;
+        try {
+          // A named argument is a NamedExpression before analyzer 14 and a
+          // NamedArgument from 14 on, with different label and value getters.
+          if (_argumentLabel(dynArg) != 'name') continue;
+          final value = _argumentValue(dynArg);
+          if (value is SimpleStringLiteral) return value.value;
+        } catch (_) {
+          // Unrecognized argument shape: fall back to the derived name.
+        }
+      }
+    }
+    return null;
+  }
+
+  String? _argumentLabel(dynamic arg) {
+    try {
+      // ignore: avoid_dynamic_calls
+      return arg.name.label.name as String;
+    } catch (_) {
+      try {
+        // ignore: avoid_dynamic_calls
+        return arg.name.lexeme as String;
+      } catch (_) {
+        return null;
+      }
+    }
+  }
+
+  Object? _argumentValue(dynamic arg) {
+    try {
+      // ignore: avoid_dynamic_calls
+      return arg.expression;
+    } catch (_) {
+      try {
+        // ignore: avoid_dynamic_calls
+        return arg.argumentExpression;
+      } catch (_) {
+        return null;
+      }
+    }
+  }
+
+  /// A function provider with parameters besides `ref` is a family.
+  bool _functionIsFamily(FunctionDeclaration node) =>
+      (node.functionExpression.parameters?.parameters.length ?? 0) > 1;
+
+  /// A class provider whose `build` takes parameters is a family.
+  bool _classIsFamily(ClassDeclaration node) {
+    for (final member in _classMembersOf(node)) {
+      if (member is MethodDeclaration && member.name.lexeme == 'build') {
+        return (member.parameters?.parameters.isNotEmpty) ?? false;
+      }
+    }
+    return false;
   }
 
   String _inferFunctionProviderType(FunctionDeclaration node) {

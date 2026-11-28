@@ -5,6 +5,46 @@
   Refresh) was listed as `DISPOSED` like a real removal. It now reads `RESET`,
   "state reset — still alive". The "Provider Name Mismatch" hint also says to
   give hand-written providers a `name:`.
+- **Docs: hand-written providers need `name:`.** Riverpod only knows a provider
+  by its `name` at runtime, so an unnamed one shows up as its type and never
+  matches the analyzer's data. Getting started now says so, and the
+  TROUBLESHOOTING example that implied the variable name was enough is fixed.
+- **Fix: provider values are shown as they are.** A `String` value that looked
+  like `Name(key: value)` was parsed into structure and lost the rest of its
+  text (`'Error (code: 42)'` became `{code: 42}`), and a string or class whose
+  text started with `AsyncLoading` / `AsyncData` / `AsyncError` was reported
+  with an `asyncState`, which also skewed load-time stats. Strings are now kept
+  verbatim, `asyncState` is set only for real `AsyncValue`s, and a parse that
+  drops text is flagged `lossy`. A `toString()` that throws no longer breaks
+  the event: it is recorded with a placeholder.
+- **Fix: values with `toJson()` are size-limited like other values.** Models
+  from `freezed` / `json_serializable` were serialized in full on every update,
+  so one large list could add hundreds of KB per event. Their `toJson()` output
+  now keeps the first 100 items of each list or map and 4000 characters of each
+  string, ends a cut collection with a marker such as `"… 99900 more items"`,
+  and is flagged `lossy`. A huge plain collection is no longer converted to one
+  long string just to be cut.
+- **Fix: MCP tool calls no longer hang when the app does not answer.** Only
+  opening the connection had a time limit, so a call to an app that accepted
+  the connection but never replied (typically one paused at a breakpoint) could
+  wait forever. A whole request, body included, now ends after 10 seconds with
+  an `isError` result that says the app is probably paused in the debugger, and
+  for `invalidate_provider` / `set_provider_value` that the command may still
+  be applied once it resumes. App discovery is bounded the same way.
+- **Fix: the analyzer names `@riverpod` providers the way riverpod_generator
+  does.** riverpod_generator 3.0+ strips a trailing `Notifier`
+  (`CounterNotifier` -> `counterProvider`), but the analyzer recorded
+  `counterNotifierProvider`, so those providers showed "Provider Name Mismatch"
+  and had no dependency data. The analyzer now reads the generator version from
+  `pubspec.lock` and its naming options (`provider_name_prefix` / `_suffix`,
+  the family variants, `provider_name_strip_pattern`) from `build.yaml`, and
+  honors `@Riverpod(name: ...)`. Re-run `dart run riverpod_devtools:analyze`.
+- **Fix: the analyzer records the right provider for `.notifier`, `.future`
+  and family calls.** `ref.watch(counterProvider.notifier)` was recorded as a
+  dependency on `notifier`, `userProvider.future` as `future`, and a family call
+  such as `ref.watch(userFamily(1))` was not recorded at all. They now resolve to
+  `counterProvider`, `userProvider` and `userFamily` (import prefixes and
+  `.select(...)` still work). Re-run `dart run riverpod_devtools:analyze`.
 
 ## 1.2.0
 

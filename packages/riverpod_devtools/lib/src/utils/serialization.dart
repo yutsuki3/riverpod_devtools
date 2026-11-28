@@ -1,3 +1,5 @@
+import 'package:riverpod/riverpod.dart' show AsyncData, AsyncError, AsyncLoading;
+
 /// Serializes a value to a structured JSON format for DevTools
 Map<String, Object?> serializeValue(
   Object? value, {
@@ -18,6 +20,17 @@ Map<String, Object?> serializeValue(
     return {
       'type': 'null',
       'value': null,
+    };
+  }
+
+  // A string is data, not a toString() form: never parse it into structure
+  // or guess an asyncState from its text.
+  if (value is String) {
+    final tooLong = value.length > maxStringChars;
+    return {
+      'type': 'String',
+      'string': tooLong ? '${value.substring(0, maxStringChars)}…' : value,
+      if (tooLong) 'lossy': true,
     };
   }
 
@@ -70,16 +83,40 @@ Map<String, Object?> serializeValue(
         // json.encode can't handle (DateTime, enums, custom objects), and
         // developer.postEvent encodes the event without a toEncodable
         // fallback — an unencodable leaf would make the whole event throw.
+        // The same size caps as for plain values apply (#144).
+        final trim = _JsonTrim(maxItems, maxStringChars);
+        final safe = trim.copy(json, 0);
         return {
           'type': value.runtimeType.toString(),
-          'value': _jsonSafe(json, 0),
+          'value': safe,
+          if (trim.lossy) 'lossy': true,
         };
       }
     } catch (_) {
       // toJson() doesn't exist or failed
     }
 
-    final rawString = value.toString();
+    // A large collection is summarized from its items below; building its
+    // full toString() only to cut it would cost O(size) per event.
+    final int? collectionSize = switch (value) {
+      List() => value.length,
+      Map() => value.length,
+      Set() => value.length,
+      _ => null,
+    };
+    String rawString;
+    var toStringFailed = false;
+    if (collectionSize != null && collectionSize > maxItems) {
+      rawString = '${value.runtimeType}($collectionSize items)';
+    } else {
+      try {
+        rawString = value.toString();
+      } catch (error) {
+        // A throwing toString() must not take the observer callback down.
+        rawString = '<toString() threw ${error.runtimeType}>';
+        toStringFailed = true;
+      }
+    }
     // Cap the stored string form. A long toString() is both a large payload
     // and (below) expensive to re-parse character-by-character.
     final stringTooLong = rawString.length > maxStringChars;
@@ -91,7 +128,8 @@ Map<String, Object?> serializeValue(
       'type': value.runtimeType.toString(),
       'string': stringValue,
     };
-    if (stringTooLong) result['lossy'] = true;
+    if (stringTooLong || toStringFailed) result['lossy'] = true;
+    if (toStringFailed) return result;
 
     // For collections. Only the first `maxItems` elements are recursed; the
     // rest are summarized with `truncated`/`totalItems` so the payload (and the
@@ -114,17 +152,14 @@ Map<String, Object?> serializeValue(
       return result;
     }
 
-    // For AsyncValue from Riverpod. Detect this before the toString() parsing
-    // below, because e.g. 'AsyncData<int>(value: 5)' also matches the
-    // "ClassName(prop: val)" pattern and would return early without it.
-    String? asyncState;
-    if (rawString.startsWith('AsyncData')) {
-      asyncState = 'data';
-    } else if (rawString.startsWith('AsyncLoading')) {
-      asyncState = 'loading';
-    } else if (rawString.startsWith('AsyncError')) {
-      asyncState = 'error';
-    }
+    // Riverpod's AsyncValue, by type: a class whose toString() merely starts
+    // with "AsyncData" is not one (#143).
+    final String? asyncState = switch (value) {
+      AsyncData() => 'data',
+      AsyncLoading() => 'loading',
+      AsyncError() => 'error',
+      _ => null,
+    };
 
     // Try to parse the toString() representation for custom classes. Skip the
     // (character-by-character) parse when the string was truncated: parsing a
@@ -136,6 +171,8 @@ Map<String, Object?> serializeValue(
           'type': value.runtimeType.toString(),
           'value': parsed,
           if (asyncState != null) 'asyncState': asyncState,
+          // Text outside "Name(...)" or a part without "key:" was dropped.
+          if (_parseDropsText(rawString)) 'lossy': true,
         };
       }
     }
@@ -175,31 +212,76 @@ void _markTruncated(Map<String, Object?> result, int total, int maxItems) {
 }
 
 /// Deep-copies a toJson() result, converting any leaf that json.encode
-/// cannot handle (DateTime, enums, custom objects) to its toString() form.
-Object? _jsonSafe(Object? value, int depth) {
-  const maxDepth = 10;
-  if (value is num) {
-    // Non-finite doubles (Infinity/-Infinity/NaN) are valid `num`s but
-    // json.encode — used by developer.postEvent with no toEncodable
-    // fallback — throws on them, taking the whole event down. Stringify them
-    // ("Infinity"/"NaN"/…) so the event still encodes. `int`s are always
-    // finite, so this only rewrites the pathological doubles.
-    return value.isFinite ? value : value.toString();
+/// cannot handle (DateTime, enums, custom objects, non-finite doubles) to its
+/// string form, and applying the serializer's size caps. Cut collections end
+/// with a marker naming how much was left out; [lossy] records any cut.
+class _JsonTrim {
+  _JsonTrim(this.maxItems, this.maxStringChars);
+
+  static const maxDepth = 10;
+  final int maxItems;
+  final int maxStringChars;
+  bool lossy = false;
+
+  String _string(String s) {
+    if (s.length <= maxStringChars) return s;
+    lossy = true;
+    return '${s.substring(0, maxStringChars)}…';
   }
-  if (value == null || value is bool || value is String) {
-    return value;
+
+  Object? copy(Object? value, int depth) {
+    if (value is num) {
+      // Non-finite doubles (Infinity/-Infinity/NaN) are valid `num`s but
+      // json.encode — used by developer.postEvent with no toEncodable
+      // fallback — throws on them, taking the whole event down. Stringify
+      // them ("Infinity"/"NaN"/…) so the event still encodes. `int`s are
+      // always finite, so this only rewrites the pathological doubles.
+      return value.isFinite ? value : value.toString();
+    }
+    if (value == null || value is bool) return value;
+    if (value is String) return _string(value);
+    if (depth > maxDepth) {
+      lossy = true;
+      return '<Max Depth Exceeded>';
+    }
+    if (value is Map) {
+      final out = <String, Object?>{};
+      for (final entry in value.entries.take(maxItems)) {
+        out[_string(entry.key.toString())] = copy(entry.value, depth + 1);
+      }
+      if (value.length > maxItems) {
+        lossy = true;
+        out['…'] = '${value.length - maxItems} more entries';
+      }
+      return out;
+    }
+    if (value is List) {
+      final out = [for (final item in value.take(maxItems)) copy(item, depth + 1)];
+      if (value.length > maxItems) {
+        lossy = true;
+        out.add('… ${value.length - maxItems} more items');
+      }
+      return out;
+    }
+    String text;
+    try {
+      text = value.toString();
+    } catch (error) {
+      lossy = true;
+      return '<toString() threw ${error.runtimeType}>';
+    }
+    return _string(text);
   }
-  if (depth > maxDepth) return value.toString();
-  if (value is Map) {
-    return {
-      for (final entry in value.entries)
-        entry.key.toString(): _jsonSafe(entry.value, depth + 1),
-    };
-  }
-  if (value is List) {
-    return [for (final item in value) _jsonSafe(item, depth + 1)];
-  }
-  return value.toString();
+}
+
+/// Whether [_parseToString] would leave out part of [s]: text after the
+/// closing parenthesis, or a top-level part that is not `key: value`.
+bool _parseDropsText(String s) {
+  s = s.trim();
+  if (!s.endsWith(')')) return true;
+  final content = s.substring(s.indexOf('(') + 1, s.length - 1).trim();
+  if (content.isEmpty) return false;
+  return _splitRecursive(content, ',').any((part) => !part.contains(':'));
 }
 
 /// Parses a string representation of an object (e.g., from toString())
