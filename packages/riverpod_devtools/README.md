@@ -14,7 +14,7 @@ A [DevTools](https://flutter.dev/devtools) extension for [Riverpod](https://rive
 - **State Inspector**: View the current state of your providers with type labels and optimized display, and invalidate/refresh them from the panel. Navigate the list from the keyboard (`↑`/`↓` move, `/` search, `Esc` clear).
 - **Copy for AI**: One click copies a provider's status, value, error, dependencies and recent events as a short Markdown brief to paste into an AI chat.
 - **Performance Stats**: Per-provider update rate (with sparkline), async load duration, and dispose→re-create churn, with warning badges for hot or slow providers.
-- **Event Log**: Track provider lifecycle events with hierarchical grouping, sub-events, and value diffs.
+- **Event Log**: Track provider lifecycle events with hierarchical grouping, sub-events, and value diffs. A recompute that keeps the provider alive is marked `RESET`, not `DISPOSED`.
 - **Static Dependency Analysis**: Accurate provider dependency detection using CLI-based code analysis.
 - **Light & Dark themes**: Seamlessly switch between light and dark modes.
 

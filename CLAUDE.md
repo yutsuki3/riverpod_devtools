@@ -100,7 +100,8 @@ heavily unit-tested. Keep it that way.
   AI knows truncation happened.
 - Stats are ordered most-interesting-first.
 - `edgesNote` setup hints are preserved even in compact view.
-- `view: "full"` is the escape hatch that returns the untruncated payload.
+- `view: "full"` is the escape hatch that skips compact's reshaping (values
+  are still bounded by the serializer caps below).
 
 The MCP tool descriptions (in `riverpod_devtools_mcp_server.dart`) are
 carefully written — they state mutation effects, auto-port behavior, and
@@ -108,10 +109,16 @@ ambiguity handling. Treat them as part of the product; keep them accurate.
 
 **Serializer caps (upstream of compact).** `serializeValue`
 (`lib/src/utils/serialization.dart`) bounds work/payload *at the source*, on
-both paths: depth (10), collection breadth (first 100 elements, with
-`truncated`/`totalItems`), and toString() length (4000 chars). Anything
-trimmed is flagged `lossy: true`. `compactValue` prefers `totalItems` when
-summarizing a truncated collection so the reported count is the true size.
+both paths, so `view: "full"` is capped too: depth (10), collection breadth
+(first 100 elements, with `truncated`/`totalItems`; a collection over the cap
+gets `string: "Type(n items)"` instead of a full toString()), and string
+length (4000 chars). `toJson()` output gets the same caps; since it must stay
+plain JSON, a cut list ends with `"… n more items"` and a cut map gets a
+`"…": "n more entries"` key. Anything trimmed is flagged `lossy: true`.
+`String` values are never parsed, `asyncState` comes from the `AsyncValue`
+type (never from toString() text), and a throwing toString() becomes a
+placeholder. `compactValue` prefers `totalItems` when summarizing a truncated
+collection so the reported count is the true size.
 
 ## Commands
 
