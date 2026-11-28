@@ -1,5 +1,20 @@
 ## Unreleased
 
+- **Fix: provider values are shown as they are.** A `String` value that looked
+  like `Name(key: value)` was parsed into structure and lost the rest of its
+  text (`'Error (code: 42)'` became `{code: 42}`), and a string or class whose
+  text started with `AsyncLoading` / `AsyncData` / `AsyncError` was reported
+  with an `asyncState`, which also skewed load-time stats. Strings are now kept
+  verbatim, `asyncState` is set only for real `AsyncValue`s, and a parse that
+  drops text is flagged `lossy`. A `toString()` that throws no longer breaks
+  the event: it is recorded with a placeholder.
+- **Fix: values with `toJson()` are size-limited like other values.** Models
+  from `freezed` / `json_serializable` were serialized in full on every update,
+  so one large list could add hundreds of KB per event. Their `toJson()` output
+  now keeps the first 100 items of each list or map and 4000 characters of each
+  string, ends a cut collection with a marker such as `"… 99900 more items"`,
+  and is flagged `lossy`. A huge plain collection is no longer converted to one
+  long string just to be cut.
 - **Fix: MCP tool calls no longer hang when the app does not answer.** Only
   opening the connection had a time limit, so a call to an app that accepted
   the connection but never replied (typically one paused at a breakpoint) could

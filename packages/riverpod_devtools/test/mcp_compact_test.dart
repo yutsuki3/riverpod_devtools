@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:riverpod/riverpod.dart';
 import 'package:riverpod_devtools/src/mcp/compact.dart';
 import 'package:riverpod_devtools/src/utils/serialization.dart';
 
@@ -44,7 +45,7 @@ void main() {
     });
 
     test('preserves asyncState as a wrapper', () {
-      final value = serializeValue(_FakeAsyncData());
+      final value = serializeValue(const AsyncData<int>(5));
       final compact = compactValue(value) as Map;
       expect(compact['asyncState'], 'data');
       expect(compact.containsKey('value'), isTrue);
@@ -412,11 +413,6 @@ class _Model {
 class _BigModel {
   Map<String, Object?> toJson() =>
       {for (var i = 0; i < 60; i++) 'field$i': i};
-}
-
-class _FakeAsyncData {
-  @override
-  String toString() => 'AsyncData<int>(value: 5)';
 }
 
 void gapNoteTests() {
