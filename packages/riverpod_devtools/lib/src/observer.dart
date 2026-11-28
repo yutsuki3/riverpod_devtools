@@ -195,11 +195,10 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
     try {
       developer.registerExtension(commandExtensionName,
           (method, parameters) async {
-        final result = _commandTarget?.executeCommand(
-              parameters['action'] ?? '',
-              parameters['provider'] ?? '',
-            ) ??
-            {'status': 'error', 'message': 'No active observer.'};
+        final result = _routeDevToolsCommand(
+          parameters['action'] ?? '',
+          parameters['provider'] ?? '',
+        );
         return developer.ServiceExtensionResponse.result(jsonEncode(result));
       });
       // Only mark as registered once registration actually succeeds, so a
@@ -215,6 +214,49 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
       );
     }
   }
+
+  /// Runs a DevTools command on the observer that holds [target]. There is
+  /// one command extension per isolate but an app may run several observers,
+  /// each knowing only its own container's providers.
+  ///
+  /// Observers where the provider is live win; a name live in several of them
+  /// is refused rather than guessed. With none live, the most recent observer
+  /// that ever saw it is used (a disposed provider can still be refreshed).
+  static Map<String, Object?> _routeDevToolsCommand(
+    String action,
+    String target,
+  ) {
+    final live = [
+      for (final source in _snapshotSources)
+        if (source._httpServer.providerSnapshot(provider: target).isNotEmpty)
+          source,
+    ];
+    if (live.length > 1) {
+      return {
+        'status': 'error',
+        'message': 'Provider name "$target" is ambiguous — it is live in '
+            '${live.length} containers, each with its own observer.',
+        'ambiguous': true,
+      };
+    }
+    final owner = live.isNotEmpty
+        ? live.single
+        : _snapshotSources.reversed
+                .where((source) =>
+                    source._commandTargets.containsKey(target) ||
+                    source._instanceIdsByName.containsKey(target))
+                .firstOrNull ??
+            _commandTarget;
+    return owner?.executeCommand(action, target) ??
+        {'status': 'error', 'message': 'No active observer.'};
+  }
+
+  @visibleForTesting
+  static Map<String, Object?> devToolsCommandForTesting(
+    String action,
+    String target,
+  ) =>
+      _routeDevToolsCommand(action, target);
 
   /// Command targets: the provider *definition* (and its owning container)
   /// keyed by a stable, session-unique [instanceId] — NOT by display name,
