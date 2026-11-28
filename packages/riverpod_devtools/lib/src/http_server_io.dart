@@ -266,7 +266,8 @@ class RiverpodDevToolsHttpServer {
     return seq is int ? seq : null;
   }
 
-  /// Returns buffered events, optionally filtered by provider name, event
+  /// Returns buffered events, optionally filtered by provider (name or
+  /// instanceId), event
   /// [type] (e.g. `provider_failed`), and/or a timestamp window ([since] /
   /// [until], inclusive, in milliseconds since epoch) and/or to events newer
   /// than [sinceSeq] (exclusive — pass the last `seq` already seen to fetch
@@ -292,7 +293,11 @@ class RiverpodDevToolsHttpServer {
           final seq = event['seq'];
           if (seq is! int || seq <= sinceSeq) return false;
         }
-        if (hasProvider && event['provider'] != provider) return false;
+        if (hasProvider &&
+            event['provider'] != provider &&
+            event['instanceId'] != provider) {
+          return false;
+        }
         if (hasType && event['type'] != type) return false;
         if (hasWindow) {
           final ts = event['timestamp'];

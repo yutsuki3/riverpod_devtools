@@ -23,6 +23,10 @@ String buildProviderBrief(
     ..writeln('## Riverpod provider: ${provider.name}')
     ..writeln()
     ..writeln('- Status: ${provider.status.name}');
+  if (provider.instanceId != null) {
+    out.writeln('- For MCP tools: instanceId `${provider.instanceId}`, '
+        'name `${provider.appName}`');
+  }
   if (provider.family != null) {
     out.writeln('- Family: ${provider.family} (argument: '
         '${provider.argument ?? 'unknown'})');

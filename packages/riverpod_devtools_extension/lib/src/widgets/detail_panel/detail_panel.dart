@@ -211,6 +211,7 @@ class DetailPanel extends StatelessWidget {
                 ProviderCommandBar(
                   sender: debugCommandSender,
                   providerName: provider.name,
+                  target: provider.instanceId,
                   isActive: provider.status == ProviderStatus.active,
                 ),
               ],
@@ -516,12 +517,12 @@ class DetailPanel extends StatelessWidget {
               spacing: 5,
               runSpacing: 5,
               children: dependencies.map((name) {
-                // Dependencies name definitions; a family chip stands for
-                // all its instances.
+                // Dependencies name definitions; a chip for a family (or a
+                // shared name) stands for all its instances.
                 final instances = notifier.instancesOf(name);
-                final isFamily =
-                    instances.isNotEmpty && !instances.contains(name);
-                final isSelected = isFamily
+                final isGroup = instances.length > 1 ||
+                    (instances.isNotEmpty && instances.single != name);
+                final isSelected = isGroup
                     ? instances.every(state.selectedProviderNames.contains)
                     : state.selectedProviderNames.contains(name);
                 final isActive = state.activeTabProviderName != null &&
@@ -536,12 +537,12 @@ class DetailPanel extends StatelessWidget {
                           : 'Add $name to selection',
                   child: InkWell(
                     onTap: () {
-                      final target = isFamily ? instances.first : name;
+                      final target = isGroup ? instances.first : name;
                       if (isSelected) {
                         notifier.setActiveTab(target);
                         return;
                       }
-                      if (isFamily) {
+                      if (isGroup) {
                         notifier.selectDefinition(name, additive: true);
                         notifier.setActiveTab(target);
                       } else {

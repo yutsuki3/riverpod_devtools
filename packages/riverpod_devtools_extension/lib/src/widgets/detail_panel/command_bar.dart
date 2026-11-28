@@ -21,6 +21,10 @@ typedef CommandSender = Future<CommandResult> Function(
 /// rather than clipped to a sliver.
 class ProviderCommandBar extends StatefulWidget {
   final String providerName;
+
+  /// What the app is told to act on (the `instanceId`, which a shared name
+  /// would not identify); [providerName] when null.
+  final String? target;
   final bool isActive;
 
   /// Test seam passed down by [DetailPanel]; null sends for real.
@@ -30,6 +34,7 @@ class ProviderCommandBar extends StatefulWidget {
     super.key,
     this.sender,
     required this.providerName,
+    this.target,
     required this.isActive,
   });
 
@@ -91,7 +96,7 @@ class _ProviderCommandBarState extends State<ProviderCommandBar> {
     try {
       final result = await (widget.sender ?? _defaultSend)(
         action,
-        widget.providerName,
+        widget.target ?? widget.providerName,
       );
       if (result.ok) {
         _showFeedback(action == 'refresh' ? 'Refreshed' : 'Invalidated');

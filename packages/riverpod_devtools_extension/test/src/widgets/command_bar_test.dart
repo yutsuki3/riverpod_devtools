@@ -47,6 +47,35 @@ void main() {
   }
 
   group('Invalidate/Refresh command bar', () {
+    testWidgets('a command targets the selected instance by id (#145)',
+        (tester) async {
+      String? target;
+      DetailPanel.debugCommandSender = (action, provider) async {
+        target = provider;
+        return (ok: true, message: null);
+      };
+      await pump(
+        tester,
+        providers: [
+          ProviderInfo(
+            id: '1',
+            instanceId: 'p1',
+            baseName: 'counterProvider',
+            name: 'counterProvider #2',
+            value: const {'type': 'int', 'value': 1},
+            status: ProviderStatus.active,
+          ),
+        ],
+        select: 'counterProvider #2',
+      );
+
+      await tester.tap(find.text('Invalidate'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(target, 'p1');
+    });
+
     testWidgets('a successful invalidate shows a short confirmation',
         (tester) async {
       DetailPanel.debugCommandSender =

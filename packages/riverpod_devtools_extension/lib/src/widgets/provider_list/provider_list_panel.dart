@@ -518,8 +518,8 @@ class _ProviderListTileState extends State<_ProviderListTile> {
     final isActive = provider.status == ProviderStatus.active;
     // Under a family header the base name is redundant; show just the
     // argument (e.g. "1" for userProvider(1)).
-    final label = isFamilyInstance
-        ? '(${provider.argument ?? provider.name})'
+    final label = isFamilyInstance && provider.argument != null
+        ? '(${provider.argument})${provider.instanceSuffix}'
         : provider.name;
 
     // A real tap gesture (not a raw pointer listener): the tile enters the

@@ -299,7 +299,7 @@ If the response contains an `edgesNote`, follow it: it means static dependency d
 
 ### `invalidate_provider` / `set_provider_value` is rejected with `ambiguous: true`
 
-Several live providers share that display name. The error lists candidate `instanceId`s — call the tool again passing one of them as `provider`. You can see each provider's `instanceId` (and a `nameIsUnique` flag) in `get_provider_state`.
+Several live providers share that display name (DevTools lists them as `name`, `name #2` and targets the one you picked). The error lists candidate `instanceId`s — call the tool again passing one of them as `provider`. You can see each provider's `instanceId` (and a `nameIsUnique` flag) in `get_provider_state`.
 
 ### `set_provider_value` returns `supported: false`
 

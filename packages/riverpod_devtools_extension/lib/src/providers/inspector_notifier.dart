@@ -170,6 +170,27 @@ class InspectorNotifier extends ChangeNotifier {
   static const int _dedupPruneThreshold = 64;
 
   final Map<String, DateTime> _disposedProviderTimestamps = {};
+
+  /// Everything here is keyed by a provider's label, which is its name unless
+  /// another instance already has it (see [_labelFor]).
+  final Map<String, String> _labelByInstanceId = {};
+  final Map<String, int> _instanceCountByName = {};
+
+  /// `name` for the first instance seen of a name, then `name #2`, … An
+  /// instance keeps its label when it is disposed and re-created.
+  String _labelFor(String name, String? instanceId) {
+    if (instanceId == null) return name;
+    return _labelByInstanceId[instanceId] ??= () {
+      final n = _instanceCountByName.update(name, (n) => n + 1,
+          ifAbsent: () => 1);
+      return n == 1 ? name : '$name #$n';
+    }();
+  }
+
+  void _forgetLabels() {
+    _labelByInstanceId.clear();
+    _instanceCountByName.clear();
+  }
   final Map<String, List<ProviderEvent>> _eventsByProvider = {};
 
   /// Recently seen event keys mapped to their dedup-window expiry, in
@@ -447,15 +468,16 @@ class InspectorNotifier extends ChangeNotifier {
       (_usedByIndex ??= _computeUsedByIndex())[definitionOf(providerName)] ??
       const [];
 
-  /// The definition behind a provider: its family for a family instance.
-  /// Static dependencies (and so the graph) are per definition.
+  /// The definition behind a provider (see [ProviderInfo.definition]).
+  /// Static dependencies, and so the graph, are per definition.
   String definitionOf(String providerName) =>
-      _state.providers[providerName]?.family ?? providerName;
+      _state.providers[providerName]?.definition ?? providerName;
 
-  /// The providers seen for [definition] (a family's instances).
+  /// The providers seen for [definition]: a family's instances, or providers
+  /// sharing a name.
   List<String> instancesOf(String definition) => [
         for (final entry in _state.providers.entries)
-          if ((entry.value.family ?? entry.key) == definition) entry.key,
+          if (entry.value.definition == definition) entry.key,
       ];
 
   /// Selects every instance of [definition], with the same click semantics
@@ -488,11 +510,11 @@ class InspectorNotifier extends ChangeNotifier {
   Map<String, List<String>> _computeUsedByIndex() {
     final index = <String, List<String>>{};
     for (final entry in _state.providers.entries) {
-      final dependent = entry.value.family ?? entry.key;
+      final dependent = entry.value.definition;
       for (final dependency in entry.value.dependencies) {
         final dependents = index[dependency] ??= [];
-        // The same dependency can be listed twice, and a family's instances
-        // all report the same ones.
+        // The same dependency can be listed twice, and instances of one
+        // definition all report the same ones.
         if (!dependents.contains(dependent)) dependents.add(dependent);
       }
     }
@@ -542,6 +564,7 @@ class InspectorNotifier extends ChangeNotifier {
     _eventsByProvider.clear();
     _processedEventKeys.clear();
     _disposedProviderTimestamps.clear();
+    _forgetLabels();
     for (final event in session.events) {
       _eventsByProvider.putIfAbsent(event.providerName, () => []).add(event);
     }
@@ -805,6 +828,7 @@ class InspectorNotifier extends ChangeNotifier {
     _processedEventKeys.clear();
     _disposedProviderTimestamps.clear();
     _queuedEvents.clear();
+    _forgetLabels();
     _snapshotEventKeys.clear();
     _snapshotCutoffMs = null;
     _setState(_state.copyWith(
@@ -827,7 +851,10 @@ class InspectorNotifier extends ChangeNotifier {
     Map<String, dynamic> data, {
     bool record = true,
   }) {
-    final providerName = data['provider'] as String? ?? 'Unknown';
+    final appName = data['provider'] as String? ?? 'Unknown';
+    final instanceId = data['instanceId'] as String?;
+    final providerName = _labelFor(appName, instanceId);
+    final baseName = providerName == appName ? null : appName;
     final providerId = data['providerId'] as String? ?? 'Unknown';
     final rawValue = data['newValue'] ?? data['value'];
     final rawPreviousValue = data['previousValue'];
@@ -858,7 +885,8 @@ class InspectorNotifier extends ChangeNotifier {
         for (final trigger in rawTriggers)
           if (trigger is Map && trigger['provider'] != null)
             TriggerRef(
-              provider: trigger['provider'].toString(),
+              provider: _labelByInstanceId[trigger['instanceId']] ??
+                  trigger['provider'].toString(),
               seq: trigger['seq'] is int ? trigger['seq'] as int : null,
             ),
       ];
@@ -960,6 +988,8 @@ class InspectorNotifier extends ChangeNotifier {
         dependencyDetails: dependencyDetails,
         family: family,
         argument: argument,
+        instanceId: instanceId,
+        baseName: baseName,
       );
       newEvent = ProviderEvent(
         type: EventType.added,
@@ -986,6 +1016,8 @@ class InspectorNotifier extends ChangeNotifier {
             _state.providers[providerName]?.dependencyDetails ?? const [],
         family: family,
         argument: argument,
+        instanceId: instanceId,
+        baseName: baseName,
       );
       newEvent = ProviderEvent(
         type: EventType.updated,
@@ -1025,6 +1057,8 @@ class InspectorNotifier extends ChangeNotifier {
         dependencyDetails: existing?.dependencyDetails ?? const [],
         family: family ?? existing?.family,
         argument: argument ?? existing?.argument,
+        instanceId: instanceId,
+        baseName: baseName,
       );
       newEvent = ProviderEvent(
         type: EventType.failed,
@@ -1054,6 +1088,8 @@ class InspectorNotifier extends ChangeNotifier {
           dependencyDetails: existing?.dependencyDetails ?? const [],
           family: family ?? existing?.family,
           argument: argument ?? existing?.argument,
+          instanceId: instanceId,
+          baseName: baseName,
         );
       }
       newEvent = ProviderEvent(

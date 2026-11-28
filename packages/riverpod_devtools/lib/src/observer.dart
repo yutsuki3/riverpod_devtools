@@ -235,8 +235,9 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
   /// one command extension per isolate but an app may run several observers,
   /// each knowing only its own container's providers.
   ///
-  /// Observers where the provider is live win; a name live in several of them
-  /// is refused rather than guessed. With none live, the most recent observer
+  /// Observers where the provider is live win; a name that means different
+  /// instances in several of them is refused rather than guessed (observers of
+  /// one container hold the same instance). With none live, the most recent observer
   /// that ever saw it is used (a disposed provider can still be refreshed).
   static Map<String, Object?> _routeDevToolsCommand(
     String action,
@@ -247,7 +248,13 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
         if (source._httpServer.providerSnapshot(provider: target).isNotEmpty)
           source,
     ];
-    if (live.length > 1) {
+    final liveIds = {
+      for (final source in live)
+        for (final entry
+            in source._httpServer.providerSnapshot(provider: target))
+          entry['instanceId'],
+    };
+    if (live.length > 1 && liveIds.length > 1) {
       return {
         'status': 'error',
         'message': 'Provider name "$target" is ambiguous — it is live in '
@@ -256,7 +263,7 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
       };
     }
     final owner = live.isNotEmpty
-        ? live.single
+        ? live.last
         : _snapshotSources.reversed
                 .where((source) =>
                     source._commandTargets.containsKey(target) ||
@@ -288,14 +295,15 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
   /// [_maxCommandTargets] with FIFO eviction.
   final Map<String, _CommandTarget> _commandTargets = {};
 
-  /// The [instanceId] of each provider *object* per owning container (state is
-  /// per pair: a child scope's override is a different instance). Keyed
-  /// weakly by container, then by identity, so two `==`-equal-but-distinct
-  /// providers still get separate ids.
-  final Expando<Map<Object, String>> _instanceIds = Expando();
+  /// The [instanceId] of each provider per owning container (state is per
+  /// pair: a child scope's override is a different instance). Keyed weakly by
+  /// container, then by `==`, as Riverpod finds state: each `family(arg)` call
+  /// makes a new object for the same state. Shared by all observers, so two
+  /// observing one container agree on the id.
+  static final Expando<Map<Object, String>> _instanceIds = Expando();
 
   /// Stands in for the container when Riverpod does not provide one.
-  final Object _noContainer = Object();
+  static final Object _noContainer = Object();
 
   /// Display name → the instanceIds currently sharing it. A name with more
   /// than one live id is ambiguous: a command that targets it by name is
@@ -317,12 +325,9 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
     Object? container,
   ) {
     if (provider == null) return null;
-    final ids = _instanceIds[container ?? _noContainer] ??=
-        HashMap<Object, String>.identity();
-    final existing = ids[provider as Object];
-    if (existing != null) return existing;
-    final id = 'p${_instanceOrdinal++}';
-    ids[provider] = id;
+    final ids =
+        _instanceIds[container ?? _noContainer] ??= <Object, String>{};
+    final id = ids[provider as Object] ??= 'p${_instanceOrdinal++}';
     _instanceIdsByName.putIfAbsent(displayName, () => <String>{}).add(id);
     return id;
   }
@@ -693,6 +698,7 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
       seq,
       nowMs,
       definition: id.base,
+      instanceId: instanceId,
     );
 
     _postEvent('provider_updated', {

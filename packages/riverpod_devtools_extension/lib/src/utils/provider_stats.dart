@@ -87,6 +87,8 @@ List<ProviderStats> computeProviderStats(
 }) {
   final effectiveNow = now ?? DateTime.now();
 
+  // `providerName` is the per-instance label, so providers sharing a name are
+  // counted separately, as in the package's copy.
   final byProvider = <String, List<ProviderEvent>>{};
   for (final event in events) {
     byProvider.putIfAbsent(event.providerName, () => []).add(event);

@@ -31,10 +31,10 @@ class GraphView extends StatelessWidget {
       builder: (context, child) {
         final state = notifier.state;
 
-        // One node per definition: a family's instances share it.
-        String definitionOf(ProviderInfo p) => p.family ?? p.name;
+        // One node per definition: a family's instances share it, as do
+        // providers with the same name.
         final nodeNames = <String>{
-          for (final provider in state.providers.values) definitionOf(provider),
+          for (final provider in state.providers.values) provider.definition,
         };
         final edges = <GraphEdgeInput>[];
         final seenEdges = <(String, String, String?)>{};
@@ -46,7 +46,7 @@ class GraphView extends StatelessWidget {
         }
 
         for (final provider in state.providers.values) {
-          final from = definitionOf(provider);
+          final from = provider.definition;
           if (provider.dependencyDetails.isNotEmpty) {
             for (final detail in provider.dependencyDetails) {
               addEdge(from, detail.providerName, detail.type);
@@ -300,7 +300,7 @@ class _GraphCanvas extends StatelessWidget {
 
     final byDefinition = <String, List<ProviderInfo>>{};
     for (final provider in state.providers.values) {
-      (byDefinition[provider.family ?? provider.name] ??= []).add(provider);
+      (byDefinition[provider.definition] ??= []).add(provider);
     }
     final selected = {
       for (final name in state.selectedProviderNames)
@@ -309,8 +309,11 @@ class _GraphCanvas extends StatelessWidget {
 
     String labelOf(String definition) {
       final infos = byDefinition[definition] ?? const <ProviderInfo>[];
-      return infos.any((info) => info.family != null)
-          ? '$definition ×${infos.length}'
+      final live =
+          infos.where((info) => info.status == ProviderStatus.active).length;
+      final isFamily = infos.any((info) => info.family != null);
+      return live > 1 || (isFamily && live == 1)
+          ? '$definition ×$live'
           : definition;
     }
 

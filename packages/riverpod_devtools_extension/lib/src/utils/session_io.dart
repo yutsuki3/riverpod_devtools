@@ -109,6 +109,8 @@ Map<String, dynamic> _encodeProvider(ProviderInfo p) {
       ],
     if (p.family != null) 'family': p.family,
     if (p.argument != null) 'argument': p.argument,
+    if (p.instanceId != null) 'instanceId': p.instanceId,
+    if (p.baseName != null) 'baseName': p.baseName,
   };
 }
 
@@ -139,6 +141,8 @@ ProviderInfo _decodeProvider(Map<String, dynamic> json) {
     ],
     family: json['family']?.toString(),
     argument: json['argument']?.toString(),
+    instanceId: json['instanceId']?.toString(),
+    baseName: json['baseName']?.toString(),
   );
 }
 
