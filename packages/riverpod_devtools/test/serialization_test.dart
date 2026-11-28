@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:riverpod/riverpod.dart';
 import 'package:riverpod_devtools/src/utils/serialization.dart';
 
 /// An object whose toString() is a class-like string longer than the
@@ -125,16 +126,89 @@ void main() {
       expect(foundMaxDepthMsg, isTrue, reason: 'Should hit max depth');
     });
 
-    test('detects AsyncValue states from toString()', () {
-      final data = serializeValue(FakeAsyncData());
+    test('detects real AsyncValue states', () {
+      final data = serializeValue(const AsyncData<int>(5));
       expect(data['asyncState'], 'data');
       expect(data['value'], {'value': 5});
 
-      final loading = serializeValue(FakeAsyncLoading());
+      final loading = serializeValue(const AsyncLoading<int>());
       expect(loading['asyncState'], 'loading');
 
-      final error = serializeValue(FakeAsyncError());
+      final error =
+          serializeValue(const AsyncError<int>('boom', StackTrace.empty));
       expect(error['asyncState'], 'error');
+    });
+
+    test('a class whose toString() merely looks like AsyncValue gets no '
+        'asyncState (#143)', () {
+      for (final fake in [FakeAsyncData(), FakeAsyncLoading(), FakeAsyncError()]) {
+        expect(serializeValue(fake).containsKey('asyncState'), isFalse);
+      }
+    });
+
+    group('strings are kept verbatim (#143)', () {
+      for (final s in [
+        'Error (code: 42)',
+        'Call me (at: 5pm) tomorrow',
+        'AsyncLoading is slow',
+        'Point(x: 1)',
+      ]) {
+        test(s, () {
+          final result = serializeValue(s);
+          expect(result, {'type': 'String', 'string': s});
+        });
+      }
+
+      test('inside collections too', () {
+        final result = serializeValue(['Error (code: 42)']);
+        final item = (result['items']! as List).single as Map;
+        expect(item['string'], 'Error (code: 42)');
+        expect(item.containsKey('value'), isFalse);
+      });
+    });
+
+    test('a throwing toString() yields a placeholder, not an exception '
+        '(#143)', () {
+      final result = serializeValue(_ThrowingToString());
+      expect(result['type'], '_ThrowingToString');
+      expect(result['string'], contains('toString() threw'));
+      expect(result['lossy'], isTrue);
+      expect(() => jsonEncode(result), returnsNormally);
+    });
+
+    test('parsing that drops text from toString() is flagged lossy (#143)',
+        () {
+      final result = serializeValue(_TrailingText());
+      expect(result['value'], {'a': 1});
+      expect(result['lossy'], isTrue);
+      expect(serializeValue(TestObject('x')).containsKey('lossy'), isFalse);
+    });
+
+    group('toJson() output obeys the size caps (#144)', () {
+      test('long lists, maps and strings are cut and flagged', () {
+        final result = serializeValue(_BigToJson());
+        expect(result['lossy'], isTrue);
+        final value = result['value']! as Map;
+        final items = value['items']! as List;
+        expect(items, hasLength(101));
+        expect(items.last, '… 99900 more items');
+        final map = value['map']! as Map;
+        expect(map, hasLength(101));
+        expect(map['…'], '4900 more entries');
+        expect((value['s']! as String).length, lessThan(4100));
+        expect(jsonEncode(result).length, lessThan(20000));
+      });
+
+      test('small toJson() output is untouched and not lossy', () {
+        final result = serializeValue(ModelWithUnsafeToJson());
+        expect(result.containsKey('lossy'), isFalse);
+      });
+    });
+
+    test('a huge collection is not fully stringified (#144)', () {
+      final result = serializeValue(List.generate(100000, (i) => i));
+      expect((result['string']! as String).length, lessThan(200));
+      expect(result['totalItems'], 100000);
     });
 
     test('sanitizes non-JSON-encodable leaves in toJson() output', () {
@@ -333,4 +407,22 @@ void main() {
       expect(leafEntries.single['key'], 'leaf');
     });
   });
+}
+
+class _ThrowingToString {
+  @override
+  String toString() => throw StateError('boom');
+}
+
+class _TrailingText {
+  @override
+  String toString() => 'Foo(a: 1) and more text';
+}
+
+class _BigToJson {
+  Map<String, Object?> toJson() => {
+        'items': List.generate(100000, (i) => i),
+        'map': {for (var i = 0; i < 5000; i++) 'k$i': i},
+        's': 'x' * 100000,
+      };
 }
