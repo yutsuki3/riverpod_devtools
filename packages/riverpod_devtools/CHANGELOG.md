@@ -1,3 +1,14 @@
+## Unreleased
+
+- **Fix: reading logs over MCP no longer stalls an app with large state.**
+  `get_riverpod_logs` made the app encode its whole event buffer on the UI
+  thread, whatever the view (27 MB and a visible stall in an app updating a
+  100-item list). The app now does the `compact` / `summary` reshaping itself,
+  so those send only what is shown and still cover every event. `view: "full"`
+  returns the newest events that fit in about 4 MB; a note says how many older
+  ones were left out and which `until` reads them. `GET /logs` takes the same
+  `view` parameter and is capped the same way when called directly.
+
 ## 1.3.0
 
 - **Fix: DevTools shows what already exists when it opens late, and starts

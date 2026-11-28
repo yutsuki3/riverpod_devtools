@@ -4,6 +4,7 @@ import 'dart:developer' as developer;
 import 'dart:io';
 
 import 'graph_builder.dart';
+import 'logs_response.dart';
 import 'mcp_constants.dart';
 import 'provider_stats.dart';
 import 'utils/coerce_int.dart';
@@ -391,14 +392,16 @@ class RiverpodDevToolsHttpServer {
                 until: until,
                 sinceSeq: sinceSeq,
               );
-        await _writeJson(
+        final response = logsResponse(events, view: params['view']);
+        await _writeBody(
           request,
-          events,
+          response.body,
           // Lets the MCP side flag events lost to eviction/clear (or cut by
-          // `limit`) without changing the response body (a plain event list).
+          // `limit` or size) without changing the response body's shape.
           headers: {
             'x-riverpod-oldest-seq': '${oldestSeq ?? ''}',
             if (omitted > 0) 'x-riverpod-omitted-by-limit': '$omitted',
+            ...response.headers,
           },
         );
       } else if (request.method == 'GET' && request.uri.path == '/providers') {
@@ -486,12 +489,16 @@ class RiverpodDevToolsHttpServer {
     );
   }
 
-  Future<void> _writeJson(
+  Future<void> _writeJson(HttpRequest request, Object payload) => _writeBody(
+        request,
+        jsonEncode(payload, toEncodable: (obj) => obj.toString()),
+      );
+
+  Future<void> _writeBody(
     HttpRequest request,
-    Object payload, {
+    String json, {
     Map<String, String> headers = const {},
   }) async {
-    final json = jsonEncode(payload, toEncodable: (obj) => obj.toString());
     request.response
       ..statusCode = 200
       ..headers.contentType = ContentType.json;

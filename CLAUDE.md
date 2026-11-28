@@ -53,7 +53,7 @@ RiverpodDevToolsObserver ──event──┤    (VM service Extension stream)  
   `ext.riverpod_devtools.snapshot` service extension (debug only; it reads
   the HTTP server's buffer and snapshot), replays its events by `seq`, and
   skips live copies of the events the snapshot held. The response is built on
-  the app's UI thread, so its events are capped (`_maxSnapshotEventChars`,
+  the app's UI thread, so its events are capped (`maxResponseChars`,
   newest first, `omittedEvents` counts the rest); `providers` carries every
   current value and has the last word over the replayed log. `seq` is per observer
   and an app may run several, so never compare `seq` across events to drop or
@@ -61,7 +61,11 @@ RiverpodDevToolsObserver ──event──┤    (VM service Extension stream)  
 - **Path 2 (MCP):** the observer feeds an in-app HTTP server; the separate
   `riverpod_devtools_mcp` process discovers it (probes the port range),
   fetches `/logs` `/providers` `/graph` `/stats`, and reshapes payloads via
-  `lib/src/mcp/compact.dart` before returning them to the AI.
+  `lib/src/mcp/compact.dart` before returning them to the AI. `/logs` is the
+  exception: it takes `view=compact|summary` and the **app** applies
+  compact.dart (header `x-riverpod-view` says so), so keep that file free of
+  `dart:io` and MCP-only imports. Logs and the DevTools snapshot share one
+  size budget (`lib/src/logs_response.dart`).
 
 **Naming gotcha:** "MCP server" is overloaded. The in-app **HTTP server**
 (`http_server_io.dart`) is what MCP connects to; the **MCP process**
