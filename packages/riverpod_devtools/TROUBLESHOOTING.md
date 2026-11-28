@@ -143,6 +143,13 @@
    dart run riverpod_devtools:analyze
    ```
 
+5. If only `@riverpod` classes or functions ending in `Notifier` mismatch
+   (`CounterNotifier` shows as `counterProvider` at runtime but the JSON says
+   `counterNotifierProvider`): riverpod_generator 3.0+ strips that suffix. The
+   analyzer follows the generator version in `pubspec.lock` and the
+   `riverpod_generator` options in `build.yaml` since 1.2.1; upgrade and re-run
+   it. `@Riverpod(name: ...)` is honored as well.
+
 ## General DevTools Issues
 
 ### Extension not showing in DevTools
