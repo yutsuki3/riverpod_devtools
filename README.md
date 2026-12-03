@@ -139,7 +139,7 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 
 ### Reporting Issues
 
-Please use the [GitHub issue tracker](https://github.com/yutsuki3/riverpod_devtools/issues) to report bugs or request features.
+Please use the [GitHub issue tracker](https://github.com/yutsuki3/riverpod_devtools/issues) to report bugs or request features. Report security vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ## 📝 Version Compatibility
 
