@@ -304,7 +304,7 @@ class RiverpodDevToolsHttpServer {
     if (limit != null && limit < 0) limit = 0;
     final hasProvider = provider != null && provider.isNotEmpty;
     final hasType = type != null && type.isNotEmpty;
-    if (hasType) type = normalizeEventType(type!) ?? type;
+    if (hasType) type = normalizeEventType(type) ?? type;
     final hasWindow = since != null || until != null;
     final hasSinceSeq = sinceSeq != null;
     if (hasProvider || hasType || hasWindow || hasSinceSeq) {
