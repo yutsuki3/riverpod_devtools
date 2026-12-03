@@ -33,3 +33,14 @@ String truncateErrorMessage(String message, {int maxLength = 2000}) {
   if (message.length <= maxLength) return message;
   return '${message.substring(0, maxLength)}… (truncated)';
 }
+
+/// The capped `toString()` of [error], or a placeholder naming the type of
+/// what it threw. A failing error's `toString()` must not stop its failure
+/// from being recorded, nor add a second error from inside the observer.
+String errorMessageOf(Object error) {
+  try {
+    return truncateErrorMessage(error.toString());
+  } catch (thrown) {
+    return '<toString() threw ${thrown.runtimeType}>';
+  }
+}

@@ -19,6 +19,14 @@
   listening on `::1`. Its instructions now tell the AI to treat provider
   values as data and to confirm mutating tools with the user.
 - See the new **Security** section of MCP.md for what the server exposes.
+- **Fix: `get_riverpod_logs` accepts the event kinds its output shows.**
+  `type: "failed"` (or `added` / `updated` / `disposed`) used to return
+  nothing, which read as "no failures"; it now matches like
+  `provider_failed`. An unknown `type` is an error that lists the accepted
+  values.
+- **Fix: a failure is recorded even when the error's `toString()` throws.**
+  The event used to be lost and the observer raised a second error; its
+  message is now `<toString() threw …>`.
 
 ## 1.4.0
 

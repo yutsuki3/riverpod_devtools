@@ -518,7 +518,8 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
     } catch (error) {
       return {
         'status': 'error',
-        'message': 'Failed to $action "${entry.name}": $error',
+        'message':
+            'Failed to $action "${entry.name}": ${errorMessageOf(error)}',
       };
     }
   }
@@ -605,7 +606,8 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
     } catch (error) {
       return {
         'status': 'error',
-        'message': 'Failed to set "${entry.name}" to $toSet: $error. The '
+        'message': 'Failed to set "${entry.name}" to $toSet: '
+            '${errorMessageOf(error)}. The '
             "provider's state type likely differs from the value's type.",
       };
     }
@@ -818,7 +820,7 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
       ..._buildProviderEventData(provider, id, instanceId),
       'error': {
         'type': error.runtimeType.toString(),
-        'message': truncateErrorMessage(error.toString()),
+        'message': errorMessageOf(error),
         'stackTrace': formatStackTrace(stackTrace),
       },
     });

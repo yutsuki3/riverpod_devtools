@@ -10,6 +10,8 @@
 // test exhaustively.
 library;
 
+import 'dart:convert';
+
 /// Values longer than this (as their compact string form) are truncated, and
 /// structured `value` payloads larger than this (JSON-encoded) are summarized
 /// instead of inlined.
@@ -117,6 +119,30 @@ int _estimateLength(Object? value, [int budget = _maxValueChars + 1]) {
   }
   return value.toString().length;
 }
+
+/// The event kinds, in the full form the app records.
+const List<String> eventTypes = [
+  'provider_added',
+  'provider_updated',
+  'provider_failed',
+  'provider_disposed',
+];
+
+/// The full form of an event kind given in either form (`failed` or
+/// `provider_failed`, as compact output and raw events spell it), or null
+/// when [type] is not an event kind.
+String? normalizeEventType(String type) {
+  final t = type.trim().toLowerCase();
+  final full = t.startsWith('provider_') ? t : 'provider_$t';
+  return eventTypes.contains(full) ? full : null;
+}
+
+/// The error for a `type` filter that [normalizeEventType] rejects: names
+/// the value and the accepted ones.
+String unknownEventTypeMessage(String type) =>
+    'Unknown "type" ${jsonEncode(type)}. Use one of: '
+    '${eventTypes.map(_shortType).join(', ')} (or the same with a '
+    'provider_ prefix, e.g. provider_failed).';
 
 /// The short event kind, dropping the `provider_` prefix (e.g.
 /// `provider_updated` → `updated`).

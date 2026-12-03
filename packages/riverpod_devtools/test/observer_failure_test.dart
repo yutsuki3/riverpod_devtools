@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod_devtools/riverpod_devtools.dart';
@@ -55,4 +57,39 @@ void main() {
     expect(failed['provider'], 'syncFailingProvider');
     expect((failed['error'] as Map)['message'], contains('bad'));
   });
+
+  testWidgets('an error whose toString() throws is still recorded',
+      (tester) async {
+    final errors = <Object>[];
+    final observer = RiverpodDevToolsObserver();
+    final container = ProviderContainer(observers: [observer]);
+    addTearDown(container.dispose);
+
+    final badProvider = Provider<int>(
+      (ref) => throw _ThrowingToString(),
+      name: 'badProvider',
+    );
+
+    await runZonedGuarded(() async {
+      try {
+        container.read(badProvider);
+      } catch (_) {}
+    }, (error, _) => errors.add(error));
+    await tester.pump(const Duration(milliseconds: 150));
+
+    // The observer must not add an error of its own.
+    expect(errors, isEmpty);
+    final failed = observer.bufferedEventsForTesting.firstWhere(
+      (e) => e['type'] == 'provider_failed',
+    );
+    expect(failed['provider'], 'badProvider');
+    final error = failed['error'] as Map;
+    expect(error['message'], '<toString() threw StateError>');
+    expect(error['stackTrace'], isA<String>());
+  });
+}
+
+class _ThrowingToString {
+  @override
+  String toString() => throw StateError('toString boom');
 }

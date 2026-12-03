@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'graph_builder.dart';
 import 'logs_response.dart';
+import 'mcp/compact.dart' show normalizeEventType;
 import 'mcp_constants.dart';
 import 'provider_stats.dart';
 import 'utils/coerce_int.dart';
@@ -285,12 +286,12 @@ class RiverpodDevToolsHttpServer {
   }
 
   /// Returns buffered events, optionally filtered by provider (name or
-  /// instanceId), event
-  /// [type] (e.g. `provider_failed`), and/or a timestamp window ([since] /
-  /// [until], inclusive, in milliseconds since epoch) and/or to events newer
-  /// than [sinceSeq] (exclusive — pass the last `seq` already seen to fetch
-  /// only what came after it), truncated to the most
-  /// recent [limit] entries (chronological order is preserved). A negative
+  /// instanceId), event [type] (`provider_failed`, or the short `failed`
+  /// that compact output shows; anything else matches only itself), and/or
+  /// a timestamp window ([since] / [until], inclusive, in milliseconds since
+  /// epoch) and/or to events newer than [sinceSeq] (exclusive — pass the
+  /// last `seq` already seen to fetch only what came after it), truncated to
+  /// the most recent [limit] entries (chronological order is preserved). A negative
   /// [limit] is treated as 0 (empty result).
   List<Map<String, Object?>> eventsFor({
     String? provider,
@@ -303,6 +304,7 @@ class RiverpodDevToolsHttpServer {
     if (limit != null && limit < 0) limit = 0;
     final hasProvider = provider != null && provider.isNotEmpty;
     final hasType = type != null && type.isNotEmpty;
+    if (hasType) type = normalizeEventType(type!) ?? type;
     final hasWindow = since != null || until != null;
     final hasSinceSeq = sinceSeq != null;
     if (hasProvider || hasType || hasWindow || hasSinceSeq) {
