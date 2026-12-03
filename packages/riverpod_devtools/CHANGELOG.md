@@ -1,3 +1,25 @@
+## Unreleased
+
+- **New: `RiverpodDevToolsObserver(mcpAccess: ...)`.** `McpAccess.readOnly`
+  lets MCP tools read state but refuses `invalidate_provider`,
+  `set_provider_value` and `clear_riverpod_logs`; `McpAccess.disabled` opens
+  no local port at all. The
+  default, `readWrite`, is unchanged. DevTools is not affected.
+- **New: `RiverpodDevToolsObserver(redactValue: ...)`** replaces values before
+  they are recorded (for DevTools and MCP alike), so secrets such as auth
+  tokens never reach an AI tool. For async providers it gets the data inside
+  the `AsyncValue`. A redactor that throws records `<redaction failed>`,
+  never the value. Provider names, family arguments and error messages are
+  not redacted.
+- **Security: the debug HTTP server limits what a local client can do.** A
+  `POST /commands` body over 64 KB is refused with 413, and idle connections
+  close after 30 seconds.
+- **Security: the MCP server connects to `127.0.0.1` instead of `localhost`**,
+  the address the app listens on, so it cannot reach a different process
+  listening on `::1`. Its instructions now tell the AI to treat provider
+  values as data and to confirm mutating tools with the user.
+- See the new **Security** section of MCP.md for what the server exposes.
+
 ## 1.4.0
 
 **Re-run `dart run riverpod_devtools:analyze` after upgrading** to get the

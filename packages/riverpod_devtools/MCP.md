@@ -182,6 +182,30 @@ Every tool below (except `list_riverpod_apps`) accepts an optional `port` parame
 - `get_riverpod_logs` with `view: "full"` returns the newest events that fit in about 4 MB (the app builds the response on its UI thread). A `Note:` text block says how many older matching events were left out; call again with the `until` it names, or narrow with `provider` / `type`. The `compact` (default) and `summary` views are reshaped inside the app and normally cover every buffered event.
 - A request the app does not answer within 10 seconds ends with an error instead of waiting forever — usually the app is paused in the debugger (see [TROUBLESHOOTING.md](TROUBLESHOOTING.md#ai-tool-says-the-app-did-not-answer-or-is-probably-paused)).
 
+## Security
+
+The HTTP server is for local debugging. Know what it exposes before you use it:
+
+- **Who can reach it.** It listens on loopback (`127.0.0.1`) only, in debug builds only, and refuses requests from web pages (an `Origin` header) and DNS rebinding (a non-loopback `Host`). It has **no password**: any other process on the same machine can read every provider value and, unless you opt out, invalidate or set providers. On Android that includes **other apps on the same device or emulator**, because apps share the device's loopback.
+- **What reaches the AI.** Every value the AI reads is sent to your AI provider like the rest of the conversation. Provider values can also carry text written by users or servers; the MCP server tells the AI to treat it as data, but review mutating tool calls before you approve them.
+
+Limit it with the observer's options:
+
+```dart
+RiverpodDevToolsObserver(
+  // readWrite (default) | readOnly: reads only, no invalidate/set/clear |
+  // disabled: open no port at all (DevTools keeps working).
+  mcpAccess: McpAccess.readOnly,
+  // Replace secrets before they are recorded, for DevTools and MCP alike.
+  redactValue: (provider, value) =>
+      provider == 'authTokenProvider' ? '<redacted>' : value,
+)
+```
+
+`redactValue` gets the provider's name (a family's name for its instances) and, for async providers, the data inside the `AsyncValue`, so loading / error states still show. Give secret providers a `name:`: unnamed ones are known only by their type. If the redactor throws, `<redaction failed>` is recorded instead of the value. Provider names, family arguments (`userProvider('<token>')`) and error messages are recorded as they are, so keep secrets out of them.
+
+Report vulnerabilities as described in [SECURITY.md](https://github.com/yutsuki3/riverpod_devtools/blob/main/SECURITY.md).
+
 ## Troubleshooting
 
 See the [MCP Issues section of TROUBLESHOOTING.md](TROUBLESHOOTING.md#mcp-issues).

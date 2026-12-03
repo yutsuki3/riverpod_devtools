@@ -2,6 +2,9 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:io';
+import 'dart:typed_data' show BytesBuilder;
+
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'graph_builder.dart';
 import 'logs_response.dart';
@@ -47,6 +50,15 @@ bool _isLoopbackHost(String host) {
   return name == 'localhost' || name == '127.0.0.1' || name == '::1';
 }
 
+/// The largest `POST /commands` body the server reads. A command is a few
+/// short fields, so anything bigger is refused before it is buffered in
+/// memory — otherwise any local process could grow the app's heap at will.
+const maxCommandBodyBytes = 64 * 1024;
+
+/// How long an idle keep-alive connection stays open. Bounds the sockets a
+/// local client can hold open against the debug app.
+const httpIdleTimeout = Duration(seconds: 30);
+
 class RiverpodDevToolsHttpServer {
   RiverpodDevToolsHttpServer({int maxBufferSize = 1000})
     : _maxBufferSize = maxBufferSize;
@@ -76,6 +88,11 @@ class RiverpodDevToolsHttpServer {
   Map<String, Object?> Function(String action, String provider, Object? value)?
       commandHandler;
 
+  /// Set when the app allows read-only MCP access (or none): `POST /commands`
+  /// and `DELETE /logs` are then refused, while every read endpoint keeps
+  /// working.
+  bool commandsDisabled = false;
+
   Future<void> start() async {
     // Avoid binding a real socket during `flutter test` runs — consumers
     // commonly construct RiverpodDevToolsObserver() in their own widget
@@ -88,7 +105,8 @@ class RiverpodDevToolsHttpServer {
     // the MCP server discovers by probing the range.
     for (final port in riverpodDevToolsMcpPorts) {
       try {
-        _server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+        _server = await HttpServer.bind(InternetAddress.loopbackIPv4, port)
+          ..idleTimeout = httpIdleTimeout;
         _server!.listen(_handleRequest, onError: (_) {});
         if (port != riverpodDevToolsMcpPort) {
           developer.log(
@@ -342,6 +360,12 @@ class RiverpodDevToolsHttpServer {
     return omitted > 0 ? omitted : 0;
   }
 
+  /// Serves [request] as the bound server would, for tests that bind their
+  /// own socket (`start()` does nothing under `flutter test`).
+  @visibleForTesting
+  Future<void> handleRequestForTesting(HttpRequest request) =>
+      _handleRequest(request);
+
   Future<void> _handleRequest(HttpRequest request) async {
     try {
       final rejection = requestRejection(
@@ -463,6 +487,16 @@ class RiverpodDevToolsHttpServer {
       } else if (request.method == 'POST' && request.uri.path == '/commands') {
         await _handleCommand(request);
       } else if (request.method == 'DELETE' && request.uri.path == '/logs') {
+        if (commandsDisabled) {
+          // DevTools replays this same buffer on reconnect, so a read-only
+          // client must not be able to empty it.
+          request.response
+            ..statusCode = HttpStatus.forbidden
+            ..write('This app allows read-only MCP access; '
+                'clearing the logs is disabled.');
+          await request.response.close();
+          return;
+        }
         clearEvents();
         request.response.statusCode = 204;
         await request.response.close();
@@ -483,6 +517,16 @@ class RiverpodDevToolsHttpServer {
   /// `value`. Always answers 200 with a JSON body carrying
   /// `status: ok | error` — the MCP server relays the body as-is.
   Future<void> _handleCommand(HttpRequest request) async {
+    if (commandsDisabled) {
+      await _writeJson(request, {
+        'status': 'error',
+        'supported': false,
+        'message': 'This app allows read-only MCP access '
+            '(RiverpodDevToolsObserver(mcpAccess: McpAccess.readOnly)); '
+            'invalidate/refresh/set are disabled.',
+      });
+      return;
+    }
     final handler = commandHandler;
     if (handler == null) {
       await _writeJson(request, {
@@ -492,9 +536,24 @@ class RiverpodDevToolsHttpServer {
       return;
     }
 
+    if (request.contentLength > maxCommandBodyBytes) {
+      await _refuseTooLarge(request);
+      return;
+    }
+    final bytes = BytesBuilder(copy: false);
+    await for (final chunk in request) {
+      bytes.add(chunk);
+      if (bytes.length > maxCommandBodyBytes) {
+        // A chunked body has no Content-Length: stop reading as soon as it
+        // passes the cap instead of buffering the rest.
+        await _refuseTooLarge(request);
+        return;
+      }
+    }
+
     Object? payload;
     try {
-      payload = jsonDecode(await utf8.decoder.bind(request).join());
+      payload = jsonDecode(utf8.decode(bytes.takeBytes()));
     } catch (_) {
       // Falls through to the shape check below.
     }
@@ -526,6 +585,14 @@ class RiverpodDevToolsHttpServer {
       request,
       handler(action, payload['provider'] as String, payload['value']),
     );
+  }
+
+  Future<void> _refuseTooLarge(HttpRequest request) async {
+    request.response
+      ..statusCode = HttpStatus.requestEntityTooLarge
+      ..headers.set(HttpHeaders.connectionHeader, 'close')
+      ..write('POST /commands body exceeds $maxCommandBodyBytes bytes.');
+    await request.response.close();
   }
 
   Future<void> _writeJson(HttpRequest request, Object payload) => _writeBody(

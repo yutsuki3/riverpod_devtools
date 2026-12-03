@@ -228,6 +228,12 @@ tag `vX.Y.Z`. A final
 
 - The observer's HTTP server and MCP path only run in **debug mode**; they
   never start in profile/release or on web.
+- Security boundaries of the HTTP server live in `requestRejection`
+  (Origin / Host / Content-Type), the `POST /commands` body cap, and the
+  observer's `mcpAccess` / `redactValue` options. `redactValue` runs before
+  events fan out, so DevTools and MCP see the same redacted value. The threat
+  model is in `SECURITY.md`; keep it, the MCP.md Security section and the
+  code in agreement.
 - Keep changes minimal and behavior-preserving unless the task says
   otherwise. Prefer adding a regression test over expanding scope.
 - A PR that changes the extension UI must show the affected screen. The

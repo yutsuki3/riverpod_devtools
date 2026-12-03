@@ -36,7 +36,7 @@ Your AI coding tool normally only sees your source code — not what's actually 
 
 The AI can inspect provider event logs, current state, the dependency graph, and per-provider health stats, and can drive state — invalidate/refresh a provider, or set it to a specific value to reproduce an edge case. Responses are compact by default to stay token-efficient.
 
-See [MCP.md](MCP.md) for setup — it takes one `.mcp.json` entry.
+See [MCP.md](MCP.md) for setup — it takes one `.mcp.json` entry. Before you use it, read [what it exposes and how to limit it](MCP.md#security): `RiverpodDevToolsObserver(mcpAccess: McpAccess.readOnly)` makes it read-only, `McpAccess.disabled` opens no port, and `redactValue` hides secrets.
 
 ## Getting started
 

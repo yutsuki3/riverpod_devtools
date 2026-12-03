@@ -29,6 +29,39 @@ typedef _PendingDisposal = ({
 /// Overrides nothing, to ask which callbacks the base class itself has.
 final class _ObserverProbe extends ProviderObserver {}
 
+/// What MCP tools (AI assistants) may do with this app. Only debug builds
+/// ever expose anything; DevTools itself is unaffected by this setting.
+enum McpAccess {
+  /// Read state and run commands (invalidate / refresh / set). The default.
+  readWrite,
+
+  /// Read state only. `invalidate_provider`, `set_provider_value` and
+  /// `clear_riverpod_logs` are refused, so an AI tool cannot change the
+  /// running app or the event history DevTools replays.
+  readOnly,
+
+  /// Open no local port at all. Use this when you don't use the MCP server:
+  /// nothing else on the machine (or, on Android, on the device) can then
+  /// connect to the app through riverpod_devtools.
+  disabled,
+}
+
+/// Replaces a provider's value before it is recorded. [provider] is the
+/// provider's name (for a family instance, the family's name; give secret
+/// providers a `name:`, since unnamed ones are known only by their type).
+/// For an async provider, [value] is the data inside its `AsyncValue`.
+/// Return [value] unchanged to keep it, or anything else to record that
+/// instead, e.g. `'<redacted>'` or a copy without its secret fields.
+/// Provider names and family arguments are recorded as they are.
+typedef RiverpodValueRedactor = Object? Function(
+  String provider,
+  Object? value,
+);
+
+/// Recorded in place of a value when the [RiverpodValueRedactor] throws, so
+/// a broken redactor never lets the original value through.
+const redactionFailedPlaceholder = '<redaction failed>';
+
 /// A [ProviderObserver] that sends Riverpod events to the Flutter DevTools extension.
 ///
 /// This observer monitors the lifecycle of all providers (add, update, dispose)
@@ -64,10 +97,21 @@ final class _ObserverProbe extends ProviderObserver {}
 /// }
 /// ```
 final class RiverpodDevToolsObserver extends ProviderObserver {
-  RiverpodDevToolsObserver({int maxBufferSize = 1000})
-      : _httpServer = RiverpodDevToolsHttpServer(maxBufferSize: maxBufferSize) {
+  /// [mcpAccess] limits what MCP tools may do with the app; see [McpAccess].
+  ///
+  /// [redactValue] rewrites every value before it is recorded, for providers
+  /// that hold secrets (auth tokens, personal data). It applies to DevTools
+  /// and MCP alike, because both read the same recorded events. Error
+  /// messages of failed providers are recorded as thrown.
+  RiverpodDevToolsObserver({
+    int maxBufferSize = 1000,
+    McpAccess mcpAccess = McpAccess.readWrite,
+    RiverpodValueRedactor? redactValue,
+  })  : _redactValue = redactValue,
+        _httpServer = RiverpodDevToolsHttpServer(maxBufferSize: maxBufferSize) {
     if (kDebugMode) {
-      unawaited(_httpServer.start());
+      if (mcpAccess != McpAccess.disabled) unawaited(_httpServer.start());
+      _httpServer.commandsDisabled = mcpAccess != McpAccess.readWrite;
       _httpServer.commandHandler = executeCommand;
       _commandTarget = this;
       _registerCommandExtension();
@@ -580,6 +624,47 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
 
   final RiverpodDevToolsHttpServer _httpServer;
 
+  final RiverpodValueRedactor? _redactValue;
+
+  /// [serializeValue] of [value], after [_redactValue] has had its say.
+  Map<String, Object?> _serialize(String provider, Object? value) {
+    final redact = _redactValue;
+    if (redact == null) return serializeValue(value);
+    Object? shown;
+    try {
+      shown = _redacted(redact, provider, value);
+    } catch (_) {
+      shown = redactionFailedPlaceholder;
+    }
+    return serializeValue(shown);
+  }
+
+  /// [value] after [redact]. An [AsyncValue] is not passed as is: the
+  /// redactor sees the data inside it (a `value is AuthToken` check must
+  /// match an async provider's token too), and the async state is kept so
+  /// DevTools and stats still see loading / error.
+  static Object? _redacted(
+    RiverpodValueRedactor redact,
+    String provider,
+    Object? value,
+  ) {
+    if (value is! AsyncValue) return redact(provider, value);
+    // Without data there is nothing to redact; error text is recorded as
+    // thrown, like a failed provider's.
+    if (!value.hasValue) return value;
+    final inner = value.value;
+    final shown = redact(provider, inner);
+    if (identical(shown, inner)) return value;
+    // A loading / error state would also print its previous data, so it is
+    // rebuilt without it.
+    return switch (value) {
+      AsyncData() => AsyncData<Object?>(shown),
+      AsyncError(:final error, :final stackTrace) =>
+        AsyncError<Object?>(error, stackTrace),
+      _ => const AsyncLoading<Object?>(),
+    };
+  }
+
   /// Monotonic per-observer event sequence. Timestamps have millisecond
   /// resolution and collide within a burst of updates, so consumers use
   /// [seq] for unambiguous ordering and for `triggeredBy` references.
@@ -608,6 +693,10 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
   @visibleForTesting
   List<Map<String, Object?>> get bufferedEventsForTesting =>
       _httpServer.eventsFor();
+
+  /// Whether `POST /commands` is refused (any [McpAccess] but readWrite).
+  @visibleForTesting
+  bool get mcpCommandsDisabledForTesting => _httpServer.commandsDisabled;
 
   /// The dependency graph served to MCP, exposed for tests.
   @visibleForTesting
@@ -654,7 +743,7 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
       // the rare added events; updates carry just the names.
       'dependencyDetails': RiverpodDevToolsRegistry.instance
           .getDependenciesWithDetails(id.base),
-      'value': serializeValue(value),
+      'value': _serialize(id.base, value),
     });
   }
 
@@ -703,8 +792,8 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
 
     _postEvent('provider_updated', {
       ...data,
-      'previousValue': serializeValue(previousValue),
-      'newValue': serializeValue(newValue),
+      'previousValue': _serialize(id.base, previousValue),
+      'newValue': _serialize(id.base, newValue),
     });
   }
 
