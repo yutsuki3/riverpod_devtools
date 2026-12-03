@@ -41,6 +41,11 @@ Future<AppResponse> requestApp(
   }
 }
 
+/// The host every request to the app goes to. The app binds IPv4 loopback
+/// only, so name it exactly: `localhost` may resolve to `::1` first, where a
+/// different process could be listening on the same port.
+const appHost = '127.0.0.1';
+
 /// What a `/ping` probe of one port found.
 sealed class PingResult {
   const PingResult();
@@ -73,7 +78,7 @@ Future<PingResult> pingApp(
     final HttpClientRequest request;
     try {
       request = await client
-          .getUrl(Uri(scheme: 'http', host: 'localhost', port: port, path: '/ping'))
+          .getUrl(Uri(scheme: 'http', host: appHost, port: port, path: '/ping'))
           .timeout(timeout);
     } catch (_) {
       return const PingAbsent();
