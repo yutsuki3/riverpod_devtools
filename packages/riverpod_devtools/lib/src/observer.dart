@@ -1089,11 +1089,14 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
   /// Returns:
   /// - 'static' if metadata exists for this provider
   /// - 'load_error' if the dependency JSON was found but failed to parse
+  /// - 'ambiguous' if the JSON declares this name more than once with
+  ///   different dependencies, so neither is attributed (#172)
   /// - 'name_mismatch' if JSON was loaded but this provider name doesn't match
   /// - 'none' if no JSON data was loaded at all
   String _getDependencySource(String providerName) {
     final registry = RiverpodDevToolsRegistry.instance;
     if (registry.hasMetadata(providerName)) return 'static';
+    if (registry.ambiguousFiles(providerName) != null) return 'ambiguous';
     // A failed load is a distinct setup state: telling it apart from 'none'
     // lets the UI say "your JSON is broken" instead of "run the analyzer".
     if (registry.loadError != null) return 'load_error';
@@ -1127,6 +1130,10 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
       // attached while a load error is present.
       if (RiverpodDevToolsRegistry.instance.loadError case final String error)
         'dependenciesLoadError': error,
+      // The files that declare this name, while it is ambiguous.
+      if (RiverpodDevToolsRegistry.instance.ambiguousFiles(id.base)
+          case final List<String> files)
+        'dependenciesAmbiguousIn': files,
       'dependenciesLoadedAt': RiverpodDevToolsRegistry
           .instance.lastLoadedTimestamp?.millisecondsSinceEpoch,
       'dependenciesGeneratedAt': RiverpodDevToolsRegistry

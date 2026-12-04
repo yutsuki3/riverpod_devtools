@@ -551,6 +551,19 @@ class _MockAppState extends State<_MockApp> {
         dependenciesLoadError:
             'FormatException: Unexpected character (at line 3, character 8)',
       ),
+      // Two private providers named `_filter` in different files (#172).
+      // `?select=_filter` and expand "Ambiguous Provider Name".
+      '_filter': ProviderInfo(
+        id: '21',
+        name: '_filter',
+        value: const {'type': 'String', 'value': 'recent'},
+        status: ProviderStatus.active,
+        dependenciesSource: DependencySource.ambiguous,
+        dependenciesAmbiguousIn: const [
+          'lib/feed/feed_page.dart',
+          'lib/search/search_page.dart',
+        ],
+      ),
       // An unnamed hand-written provider: reported by its type, so it cannot
       // match the JSON. Select it and expand "Provider Name Mismatch".
       'Provider<int>': ProviderInfo(

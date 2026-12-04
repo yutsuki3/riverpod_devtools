@@ -30,6 +30,15 @@
   was not measured. Such values now carry `isLoading: true` (also in MCP
   output and after `redactValue`), DevTools marks them `(refreshing)`, and
   the reload counts as a load in the stats.
+- **Fix: providers that share a name no longer show each other's
+  dependencies.** Two providers declared with the same name (e.g. private
+  `_filter` in two files) were both written to `riverpod_dependencies.json`,
+  but loading kept only one, and the other provider showed its dependencies.
+  Such a name is now reported as ambiguous instead: the analyzer warns with
+  both file paths, DevTools shows **Ambiguous Provider Name**, events carry
+  `dependenciesSource: "ambiguous"` with the files in
+  `dependenciesAmbiguousIn`, and `get_dependency_graph` names it in
+  `edgesNote`. See TROUBLESHOOTING.md.
 - **Fix: a failure is recorded even when the error's `toString()` throws.**
   The event used to be lost and the observer raised a second error; its
   message is now `<toString() threw …>`.

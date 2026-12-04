@@ -19,13 +19,34 @@ class AnalysisResult {
   final String outputPath;
   final String? error;
 
+  /// Provider names declared more than once, mapped to the files that
+  /// declare them. The app only sees a provider's name at runtime, so it
+  /// cannot tell these apart and shows no dependencies for them (#172).
+  final Map<String, List<String>> duplicateNames;
+
   AnalysisResult({
     required this.success,
     required this.providerCount,
     required this.dependencyCount,
     required this.outputPath,
     this.error,
+    this.duplicateNames = const {},
   });
+}
+
+/// Names that more than one provider in [metadata] declares, mapped to the
+/// files that declare them, in order.
+Map<String, List<String>> duplicateProviderNames(
+  List<ProviderMetadata> metadata,
+) {
+  final files = <String, List<String>>{};
+  for (final m in metadata) {
+    (files[m.name] ??= []).add(m.location.file);
+  }
+  return {
+    for (final MapEntry(key: name, value: declaredIn) in files.entries)
+      if (declaredIn.length > 1) name: declaredIn,
+  };
 }
 
 class RiverpodAnalyzer {
@@ -88,6 +109,7 @@ class RiverpodAnalyzer {
         providerCount: allMetadata.length,
         dependencyCount: dependencyCount,
         outputPath: outputPath,
+        duplicateNames: duplicateProviderNames(allMetadata),
       );
     } catch (e) {
       return AnalysisResult(

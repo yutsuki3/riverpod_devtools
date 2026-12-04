@@ -31,6 +31,11 @@ enum DependencySource {
   /// JSON was loaded but provider name doesn't match
   nameMismatch,
 
+  /// The JSON declares this name for more than one provider with different
+  /// dependencies, so neither is shown (see
+  /// [ProviderInfo.dependenciesAmbiguousIn] for the files)
+  ambiguous,
+
   /// No dependency metadata available - CLI tool not used
   none,
 }
@@ -49,6 +54,11 @@ class ProviderInfo {
   /// `dependenciesLoadError` event field). Only set when
   /// [dependenciesSource] is [DependencySource.loadError].
   final String? dependenciesLoadError;
+
+  /// The files that declare this provider's name (from the observer's
+  /// `dependenciesAmbiguousIn` event field). Only set when
+  /// [dependenciesSource] is [DependencySource.ambiguous].
+  final List<String>? dependenciesAmbiguousIn;
 
   /// Error details (`type`, `message`, `stackTrace`) from the most recent
   /// provider_failed event. Null while the provider is healthy — cleared
@@ -98,6 +108,7 @@ class ProviderInfo {
     this.dependenciesLoadedAt,
     this.dependenciesGeneratedAt,
     this.dependenciesLoadError,
+    this.dependenciesAmbiguousIn,
     this.lastError,
     this.dependencyDetails = const [],
     this.family,

@@ -31,6 +31,13 @@ void main(List<String> arguments) async {
       print('   Detected ${result.dependencyCount} dependencies');
       // ignore: avoid_print
       print('   Output: ${result.outputPath}');
+      for (final MapEntry(key: name, value: files)
+          in result.duplicateNames.entries) {
+        // ignore: avoid_print
+        print('⚠️  "$name" is declared more than once: ${files.join(', ')}. '
+            'Its dependencies are not shown unless they are the same; give '
+            'each provider a unique name.');
+      }
     } else {
       // ignore: avoid_print
       print('❌ Analysis failed: ${result.error}');

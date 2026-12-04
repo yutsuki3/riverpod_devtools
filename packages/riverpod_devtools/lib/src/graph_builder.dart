@@ -101,6 +101,23 @@ Map<String, Object?> buildDependencyGraph({
         '`dart run riverpod_devtools:analyze` and hot-restart.';
   }
 
+  // Running providers whose name the JSON declares more than once: their
+  // edges are left out rather than guessed (#172).
+  final ambiguous = [
+    for (final name in runtimeStatus.keys)
+      if (registry.ambiguousFiles(name) case final List<String> files)
+        '$name (${files.join(', ')})',
+  ];
+  if (ambiguous.isNotEmpty) {
+    edgesNote = [
+      if (edgesNote != null) edgesNote,
+      'These names are declared by more than one provider, so their '
+          'dependencies are not shown: ${ambiguous.join('; ')}. Give each '
+          'provider a unique name (rename it, or pass `name:`), then re-run '
+          '`dart run riverpod_devtools:analyze` and hot-restart.',
+    ].join(' ');
+  }
+
   final generatedAt = registry.jsonGeneratedTimestamp;
   return {
     'nodes': nodes,

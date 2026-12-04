@@ -128,6 +128,12 @@ class RiverpodDevToolsRegistry {
   /// Timestamp when the JSON file was generated (from JSON metadata)
   DateTime? _jsonGeneratedTimestamp;
 
+  /// Names that more than one provider in the loaded JSON declares with
+  /// different dependencies (e.g. private `_filter` in two files), mapped to
+  /// the files that declare them. At runtime the observer only sees the
+  /// name, so their dependencies are not attributed to either (#172).
+  final Map<String, List<String>> _ambiguous = {};
+
   /// Reason the most recent [loadFromJson] failed, or null if it succeeded (or
   /// was never called). Retained — not just printed — so the failure can be
   /// surfaced in-band (e.g. as a dependency-graph `edgesNote`) instead of
@@ -175,6 +181,15 @@ class RiverpodDevToolsRegistry {
     return _metadata.containsKey(providerName);
   }
 
+  /// The files that declare [providerName] when the loaded JSON has more than
+  /// one provider of that name with different dependencies, or null. Such a
+  /// name has no metadata: the observer cannot tell which one is running.
+  List<String>? ambiguousFiles(String providerName) =>
+      _ambiguous[providerName];
+
+  /// Every name with [ambiguousFiles], mapped to its files.
+  Map<String, List<String>> get ambiguousNames => Map.unmodifiable(_ambiguous);
+
   /// Get all registered provider names
   List<String> get allProviderNames => _metadata.keys.toList();
 
@@ -184,6 +199,7 @@ class RiverpodDevToolsRegistry {
   void clear() {
     _metadata.clear();
     _dependencyNamesCache.clear();
+    _ambiguous.clear();
     _lastLoadError = null;
   }
 
@@ -243,18 +259,44 @@ class RiverpodDevToolsRegistry {
 
       final providers = json['providers'] as List<dynamic>?;
 
+      _ambiguous.clear();
       if (providers != null) {
+        // Grouped by name first: two providers may share one (#172).
+        final byName = <String, List<(StaticProviderMetadata, String?)>>{};
         for (final providerJson in providers) {
           final providerMap = providerJson as Map<String, dynamic>;
           final name = providerMap['name'] as String;
           final dependencies = (providerMap['dependencies'] as List<dynamic>)
               .map((depJson) => _parseDependency(depJson as Map<String, dynamic>))
               .toList();
-
-          register(StaticProviderMetadata(
-            name: name,
-            dependencies: dependencies,
+          final location = providerMap['location'];
+          final file = location is Map ? location['file'] as String? : null;
+          (byName[name] ??= []).add((
+            StaticProviderMetadata(name: name, dependencies: dependencies),
+            file,
           ));
+        }
+        for (final MapEntry(key: name, value: entries) in byName.entries) {
+          final names = {
+            for (final (metadata, _) in entries)
+              metadata.dependencies.map((d) => d.providerName).join(','),
+          };
+          if (names.length == 1) {
+            // One provider, or several that depend on the same providers.
+            register(entries.first.$1);
+            continue;
+          }
+          _metadata.remove(name);
+          _dependencyNamesCache.remove(name);
+          _ambiguous[name] = [
+            for (final (_, file) in entries) file ?? '?',
+          ];
+        }
+        if (_ambiguous.isNotEmpty) {
+          // ignore: avoid_print
+          print('Warning: riverpod_dependencies.json declares these provider '
+              'names more than once, so their dependencies are not shown: '
+              '${_ambiguousSummary()}. Give each provider a unique name.');
         }
       }
 
@@ -271,7 +313,12 @@ class RiverpodDevToolsRegistry {
     }
   }
 
-  StaticDependency _parseDependency(Map<String, dynamic> json) {
+  String _ambiguousSummary() => [
+        for (final MapEntry(key: name, value: files) in _ambiguous.entries)
+          '$name (${files.join(', ')})',
+      ].join('; ');
+
+    StaticDependency _parseDependency(Map<String, dynamic> json) {
     final location = json['location'] as Map<String, dynamic>;
     return StaticDependency(
       providerName: json['providerName'] as String,

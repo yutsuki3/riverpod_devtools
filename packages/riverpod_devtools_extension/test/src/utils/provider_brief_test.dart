@@ -151,6 +151,7 @@ void main() {
         (DependencySource.none, 'no static dependency data loaded'),
         (DependencySource.nameMismatch, 'no static data matches'),
         (DependencySource.loadError, 'failed to load (bad json)'),
+        (DependencySource.ambiguous, 'more than one provider is named'),
       ]) {
         final text = buildProviderBrief(
           _info(source: source, loadError: 'bad json'),
@@ -163,6 +164,22 @@ void main() {
             reason: '$source');
         expect(text, isNot(contains('Depends on: none')), reason: '$source');
       }
+    });
+
+    test('names the files of an ambiguous name (#172)', () {
+      final text = buildProviderBrief(
+        ProviderInfo(
+          id: '1',
+          name: '_filter',
+          value: const {'type': 'int', 'value': 3},
+          status: ProviderStatus.active,
+          dependenciesSource: DependencySource.ambiguous,
+          dependenciesAmbiguousIn: const ['lib/a.dart', 'lib/b.dart'],
+        ),
+        usedBy: const [],
+        events: const [],
+      );
+      expect(text, contains('`_filter` (lib/a.dart, lib/b.dart)'));
     });
 
     test('shows the newest events first, capped, with seq and trigger', () {

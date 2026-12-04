@@ -68,6 +68,12 @@ String buildProviderBrief(
       out.writeln('- Unavailable: riverpod_dependencies.json failed to load '
           '(${provider.dependenciesLoadError ?? 'unknown error'}); regenerate '
           'it with `dart run riverpod_devtools:analyze` and hot-restart.');
+    case DependencySource.ambiguous:
+      out.writeln('- Unavailable: more than one provider is named '
+          '`${provider.appName}` '
+          '(${(provider.dependenciesAmbiguousIn ?? const ['?']).join(', ')}); '
+          'give each a unique name and re-run '
+          '`dart run riverpod_devtools:analyze`.');
     case DependencySource.nameMismatch:
       out.writeln('- Unavailable: no static data matches this provider name '
           '(re-run `dart run riverpod_devtools:analyze`).');
