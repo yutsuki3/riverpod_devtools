@@ -80,11 +80,19 @@ Map<String, Object?> buildDependencyGraph({
   // (typically an AI) which one it is, and how to fix it.
   String? edgesNote;
   if (registry.loadError != null) {
-    edgesNote =
-        'Loading static dependency data FAILED, so "edges" is empty. The JSON '
-        'was found but could not be parsed: ${registry.loadError}. Re-run '
-        '`dart run riverpod_devtools:analyze` to regenerate '
-        'lib/riverpod_dependencies.json, then hot-restart.';
+    // A failed load changes nothing, so edges from an earlier load or from
+    // code may still be here (#175).
+    edgesNote = [
+      if (filteredEdges.isEmpty)
+        'Loading static dependency data FAILED, so "edges" is empty.'
+      else
+        'Loading static dependency data FAILED, so "edges" only holds what '
+            'was loaded before (or registered in code) and may be stale or '
+            'incomplete.',
+      'The JSON was found but could not be parsed: ${registry.loadError}. '
+          'Re-run `dart run riverpod_devtools:analyze` to regenerate '
+          'lib/riverpod_dependencies.json, then hot-restart.',
+    ].join(' ');
   } else if (!registry.hasAnyData) {
     edgesNote =
         'No static dependency data is loaded, so "edges" is empty even if '

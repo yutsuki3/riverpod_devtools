@@ -39,6 +39,16 @@
   `dependenciesSource: "ambiguous"` with the files in
   `dependenciesAmbiguousIn`, and `get_dependency_graph` names it in
   `edgesNote`. See TROUBLESHOOTING.md.
+- **Fix: loading `riverpod_dependencies.json` is all-or-nothing.** One
+  invalid entry used to keep the entries before it and drop the rest; now a
+  file that fails to parse changes nothing (and `get_dependency_graph`'s
+  `edgesNote` no longer claims `edges` is empty when earlier data remains).
+  A successful reload replaces what the previous file provided instead of
+  merging with it; providers registered in code are kept.
+- **Fix: re-running the analyzer without source changes leaves
+  `riverpod_dependencies.json` untouched**, instead of rewriting it with a
+  new `generatedAt` (a diff with no content change, especially with
+  `--watch`).
 - **Fix: a failure is recorded even when the error's `toString()` throws.**
   The event used to be lost and the observer raised a second error; its
   message is now `<toString() threw …>`.

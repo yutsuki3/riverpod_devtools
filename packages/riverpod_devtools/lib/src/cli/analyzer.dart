@@ -34,6 +34,27 @@ class AnalysisResult {
   });
 }
 
+/// Whether [existingJson] (a previous `riverpod_dependencies.json`) holds
+/// exactly the dependency data of [metadata]: everything but `generatedAt`
+/// matches. False when it is missing or unreadable.
+bool sameDependencyData(String? existingJson, List<ProviderMetadata> metadata) {
+  if (existingJson == null) return false;
+  try {
+    final existing = jsonDecode(existingJson);
+    if (existing is! Map) return false;
+    return jsonEncode({
+          'providers': existing['providers'],
+          'version': existing['version'],
+        }) ==
+        jsonEncode({
+          'providers': [for (final m in metadata) m.toJson()],
+          'version': RiverpodAnalyzer.formatVersion,
+        });
+  } catch (_) {
+    return false;
+  }
+}
+
 /// Names that more than one provider in [metadata] declares, mapped to the
 /// files that declare them, in order.
 Map<String, List<String>> duplicateProviderNames(
@@ -51,6 +72,9 @@ Map<String, List<String>> duplicateProviderNames(
 
 class RiverpodAnalyzer {
   static const String _outputFileName = 'riverpod_dependencies.json';
+
+  /// The dependency-JSON format version (not the package version).
+  static const String formatVersion = '1.0.0';
 
   Future<AnalysisResult> analyze() async {
     try {
@@ -96,8 +120,14 @@ class RiverpodAnalyzer {
 
       // Generate JSON
       final outputPath = path.join(libDir.path, _outputFileName);
-      final jsonData = _generateJson(allMetadata);
-      await File(outputPath).writeAsString(jsonData);
+      final outputFile = File(outputPath);
+      final previous =
+          await outputFile.exists() ? await outputFile.readAsString() : null;
+      // Only `generatedAt` would change: leave the (usually committed) file
+      // alone instead of producing a diff with no content change (#175).
+      if (!sameDependencyData(previous, allMetadata)) {
+        await outputFile.writeAsString(_generateJson(allMetadata));
+      }
 
       final dependencyCount = allMetadata.fold<int>(
         0,
@@ -165,7 +195,7 @@ class RiverpodAnalyzer {
     final jsonMap = {
       'providers': allMetadata.map((m) => m.toJson()).toList(),
       'generatedAt': DateTime.now().toIso8601String(),
-      'version': '1.0.0',
+      'version': formatVersion,
     };
 
     return const JsonEncoder.withIndent('  ').convert(jsonMap);
