@@ -69,6 +69,18 @@ class _MockAppState extends State<_MockApp> {
       'string': '[Release 1.4.0, Riverpod tips]',
     };
 
+    // A list over the serializer's cap: 100 elements sent, `totalItems` holds
+    // the real size. `?select=productIdsProvider`.
+    final productIds = <String, dynamic>{
+      'type': 'List<int>',
+      'items': [
+        for (var i = 0; i < 100; i++) {'type': 'int', 'value': i},
+      ],
+      'truncated': true,
+      'totalItems': 10000,
+      'lossy': true,
+    };
+
     // Two updates of a structured value, used to demo the event value diff
     // (#57): items 2->3, total changes, a coupon appears. Kept as locals so
     // `?compare` can pick this exact pair.
@@ -107,6 +119,14 @@ class _MockAppState extends State<_MockApp> {
     );
 
     final events = <ProviderEvent>[
+      ProviderEvent(
+        type: EventType.added,
+        providerId: '90',
+        providerName: 'productIdsProvider',
+        value: productIds,
+        timestamp: at(66),
+        seq: 90,
+      ),
       ProviderEvent(
         type: EventType.failed,
         providerId: '3',
@@ -414,6 +434,12 @@ class _MockAppState extends State<_MockApp> {
           dep('apiClientProvider', 'watch'),
           dep('authTokenProvider', 'read'),
         ],
+      ),
+      'productIdsProvider': ProviderInfo(
+        id: '90',
+        name: 'productIdsProvider',
+        value: productIds,
+        status: ProviderStatus.active,
       ),
       'authTokenProvider': ProviderInfo(
         id: '4',

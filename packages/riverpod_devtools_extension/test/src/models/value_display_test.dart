@@ -33,4 +33,40 @@ void main() {
     );
     expect(info.getValueString(), '1 (refreshing)');
   });
+
+  // The serializer sends only the first 100 elements of a bigger collection
+  // and puts the real size in `totalItems`.
+  Map<String, dynamic> truncated(String key, int total) => {
+        'type': 'Collection',
+        key: List<Object?>.filled(100, const {'type': 'int', 'value': 0}),
+        'truncated': true,
+        'totalItems': total,
+        'lossy': true,
+      };
+
+  for (final (key, expected) in [
+    ('items', '[10000 items]'),
+    ('entries', '{10000 entries}'),
+  ]) {
+    test('a truncated collection ($key) is summarized with its true size', () {
+      final value = truncated(key, 10000);
+      final event = ProviderEvent(
+        type: EventType.updated,
+        providerId: 'p',
+        providerName: 'largeProvider',
+        previousValue: value,
+        value: value,
+        timestamp: DateTime(2026),
+      );
+      final info = ProviderInfo(
+        id: 'p',
+        name: 'largeProvider',
+        value: value,
+        status: ProviderStatus.active,
+      );
+      expect(event.getPreviousValueString(), expected);
+      expect(event.getValueString(), expected);
+      expect(info.getValueString(), expected);
+    });
+  }
 }

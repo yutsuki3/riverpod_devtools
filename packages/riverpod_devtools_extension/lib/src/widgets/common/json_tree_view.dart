@@ -90,9 +90,11 @@ class _JsonTreeViewState extends State<JsonTreeView> {
           dynamic displayValue = rawValue;
           String? displayType;
           String? asyncState;
+          int? totalItems;
 
           if (isWrapped) {
             final map = rawValue;
+            totalItems = map['totalItems'] as int?;
             displayType = map['type'] as String?;
             asyncState = map['asyncState'] as String?;
             // A data / error state that is being refreshed keeps showing
@@ -166,6 +168,7 @@ class _JsonTreeViewState extends State<JsonTreeView> {
                           displayValue: displayValue,
                           displayType: displayType,
                           asyncState: asyncState,
+                          totalItems: totalItems,
                           isExpandable: isExpandable,
                           isExpanded: isExpanded,
                           theme: theme,
@@ -307,9 +310,11 @@ class _JsonTreeViewState extends State<JsonTreeView> {
 
           dynamic displayItem = rawItem;
           String? displayType;
+          int? totalItems;
 
           if (isWrapped) {
             final map = rawItem;
+            totalItems = map['totalItems'] as int?;
             displayType = map['type'] as String?;
             if (map.containsKey('value')) {
               displayItem = map['value'];
@@ -377,6 +382,7 @@ class _JsonTreeViewState extends State<JsonTreeView> {
                           itemKey: itemKey,
                           displayItem: displayItem,
                           displayType: displayType,
+                          totalItems: totalItems,
                           isExpandable: isExpandable,
                           isExpanded: isExpanded,
                           theme: theme,
@@ -420,6 +426,7 @@ class _JsonTreeViewState extends State<JsonTreeView> {
     required String itemKey,
     required dynamic displayItem,
     required String? displayType,
+    required int? totalItems,
     required bool isExpandable,
     required bool isExpanded,
     required ThemeData theme,
@@ -522,7 +529,7 @@ class _JsonTreeViewState extends State<JsonTreeView> {
           ),
           if (!isExpandable || !isExpanded)
             TextSpan(
-              text: _formatValue(displayItem),
+              text: _formatValue(displayItem, totalItems: totalItems),
               style: TextStyle(
                 color: getValueColor(displayItem, theme),
               ),
@@ -560,6 +567,7 @@ class _JsonTreeViewState extends State<JsonTreeView> {
     required dynamic displayValue,
     required String? displayType,
     required String? asyncState,
+    required int? totalItems,
     required bool isExpandable,
     required bool isExpanded,
     required ThemeData theme,
@@ -680,7 +688,7 @@ class _JsonTreeViewState extends State<JsonTreeView> {
             ),
           if (!isExpandable || !isExpanded)
             TextSpan(
-              text: _formatValue(displayValue),
+              text: _formatValue(displayValue, totalItems: totalItems),
               style: TextStyle(
                 color: getValueColor(displayValue, theme),
               ),
@@ -704,7 +712,8 @@ class _JsonTreeViewState extends State<JsonTreeView> {
     );
   }
 
-  String _formatValue(dynamic value) {
+  /// [totalItems] is the real size of a collection the serializer cut short.
+  String _formatValue(dynamic value, {int? totalItems}) {
     if (value == null) return 'null';
 
     // If it's a wrapped metadata map, try to get the original string or a summary
@@ -722,13 +731,13 @@ class _JsonTreeViewState extends State<JsonTreeView> {
         if (val is Map) return '{${val.length} fields}';
         return _formatValue(val);
       }
-      return '{${value.length} keys}';
+      return '{${totalItems ?? value.length} keys}';
     }
 
     if (value is String) return '"$value"';
     if (value is num || value is bool) return value.toString();
-    if (value is List) return '[${value.length} items]';
-    if (value is Map) return '{${value.length} keys}';
+    if (value is List) return '[${totalItems ?? value.length} items]';
+    if (value is Map) return '{${totalItems ?? value.length} keys}';
     return value.toString();
   }
 }

@@ -63,7 +63,6 @@ void main() {
     final errors = <Object>[];
     final observer = RiverpodDevToolsObserver();
     final container = ProviderContainer(observers: [observer]);
-    addTearDown(container.dispose);
 
     final badProvider = Provider<int>(
       (ref) => throw _ThrowingToString(),
@@ -86,6 +85,10 @@ void main() {
     final error = failed['error'] as Map;
     expect(error['message'], '<toString() threw StateError>');
     expect(error['stackTrace'], isA<String>());
+
+    // Riverpod 3 retries a provider that threw a non-Error. Disposing here,
+    // not in a tear-down, cancels that timer before flutter_test checks for it.
+    container.dispose();
   });
 }
 
