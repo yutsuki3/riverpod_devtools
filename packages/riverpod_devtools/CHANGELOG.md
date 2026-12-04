@@ -1,5 +1,8 @@
 ## 1.4.1
 
+- **Fix: the DevTools extension ships with all of its files again.** The
+  published 1.4.0 package was missing the extension's fonts, asset manifests
+  and icons.
 - **Fix: DevTools shows the real size of a large collection.** The event log
   and the collapsed rows of the value tree counted only the elements that were
   sent, so a list of 10,000 items read as `[100 items]`. MCP output was
