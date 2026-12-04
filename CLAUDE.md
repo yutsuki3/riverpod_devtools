@@ -139,7 +139,8 @@ length (4000 chars). `toJson()` output gets the same caps; since it must stay
 plain JSON, a cut list ends with `"… n more items"` and a cut map gets a
 `"…": "n more entries"` key. Anything trimmed is flagged `lossy: true`.
 `String` values are never parsed, `asyncState` comes from the `AsyncValue`
-type (never from toString() text), and a throwing toString() becomes a
+type (never from toString() text) with `isLoading: true` added for a data /
+error state that is refreshing, and a throwing toString() becomes a
 placeholder. `compactValue` prefers `totalItems` when summarizing a truncated
 collection so the reported count is the true size.
 

@@ -51,6 +51,19 @@ void main() {
       expect(compact.containsKey('value'), isTrue);
     });
 
+    test('keeps the loading flag of a refresh (#171)', () {
+      final compact = compactValue({
+        'type': 'AsyncData<int>',
+        'asyncState': 'data',
+        'isLoading': true,
+        'value': {'value': 5},
+      }) as Map;
+      expect(compact['asyncState'], 'data');
+      expect(compact['isLoading'], isTrue);
+      expect(compactValue(serializeValue(const AsyncData<int>(5))),
+          isNot(contains('isLoading')));
+    });
+
     test('passes through a already-primitive value', () {
       expect(compactValue(42), 42);
       expect(compactValue('raw'), 'raw');

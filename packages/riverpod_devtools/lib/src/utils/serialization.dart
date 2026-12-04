@@ -1,4 +1,5 @@
-import 'package:riverpod/riverpod.dart' show AsyncData, AsyncError, AsyncLoading;
+// Not a `show` list: `isLoading` is an extension member in Riverpod 3.
+import 'package:riverpod/riverpod.dart';
 
 /// Serializes a value to a structured JSON format for DevTools
 Map<String, Object?> serializeValue(
@@ -160,6 +161,9 @@ Map<String, Object?> serializeValue(
       AsyncError() => 'error',
       _ => null,
     };
+    // A data / error state that is being refreshed (it keeps the previous
+    // value while it loads) is still loading (#171).
+    final reloading = isReloadingAsyncValue(value);
 
     // Try to parse the toString() representation for custom classes. Skip the
     // (character-by-character) parse when the string was truncated: parsing a
@@ -171,6 +175,7 @@ Map<String, Object?> serializeValue(
           'type': value.runtimeType.toString(),
           'value': parsed,
           if (asyncState != null) 'asyncState': asyncState,
+          if (reloading) 'isLoading': true,
           // Text outside "Name(...)" or a part without "key:" was dropped.
           if (_parseDropsText(rawString)) 'lossy': true,
         };
@@ -180,6 +185,7 @@ Map<String, Object?> serializeValue(
     if (asyncState != null) {
       result['asyncState'] = asyncState;
     }
+    if (reloading) result['isLoading'] = true;
 
     return result;
   } finally {
@@ -188,6 +194,12 @@ Map<String, Object?> serializeValue(
     }
   }
 }
+
+/// Whether [value] is an [AsyncData] or [AsyncError] that is loading: a
+/// refresh that keeps the previous state. Serialized as `isLoading: true`
+/// next to `asyncState`. An [AsyncLoading] is `asyncState: loading` already.
+bool isReloadingAsyncValue(Object? value) =>
+    value is AsyncValue && value is! AsyncLoading && value.isLoading;
 
 /// Serializes the first [maxItems] elements of [iterable] into `result['items']`
 /// and flags truncation when the collection is larger.

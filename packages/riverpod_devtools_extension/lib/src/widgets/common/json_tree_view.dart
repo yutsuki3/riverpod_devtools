@@ -95,6 +95,11 @@ class _JsonTreeViewState extends State<JsonTreeView> {
             final map = rawValue;
             displayType = map['type'] as String?;
             asyncState = map['asyncState'] as String?;
+            // A data / error state that is being refreshed keeps showing
+            // its previous value, so the badge says it is still loading.
+            if (asyncState != null && map['isLoading'] == true) {
+              asyncState = '$asyncState · refreshing';
+            }
 
             if (map.containsKey('value')) {
               displayValue = map['value'];
@@ -252,6 +257,7 @@ class _JsonTreeViewState extends State<JsonTreeView> {
           displayMap.remove('type');
           displayMap.remove('string');
           displayMap.remove('asyncState');
+          displayMap.remove('isLoading');
           // If there's no actual data left, return empty
           if (displayMap.isEmpty) {
             return const SizedBox.shrink();
@@ -540,6 +546,14 @@ class _JsonTreeViewState extends State<JsonTreeView> {
     );
   }
 
+  /// Badge color: grey while loading (a refresh included), green for data,
+  /// red for an error.
+  static Color _asyncStateColor(String state) {
+    if (state == 'loading' || state.endsWith('refreshing')) return Colors.grey;
+    if (state == 'data') return const Color(0xFF4CAF50);
+    return const Color(0xFFE57373);
+  }
+
   /// Builds the value display widget with support for long string truncation
   Widget _buildValueDisplay({
     required String key,
@@ -581,11 +595,7 @@ class _JsonTreeViewState extends State<JsonTreeView> {
                   TextSpan(
                     text: '[$asyncState] ',
                     style: TextStyle(
-                      color: asyncState == 'data'
-                          ? const Color(0xFF4CAF50)
-                          : asyncState == 'loading'
-                              ? Colors.grey
-                              : const Color(0xFFE57373),
+                      color: _asyncStateColor(asyncState),
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -664,11 +674,7 @@ class _JsonTreeViewState extends State<JsonTreeView> {
             TextSpan(
               text: '[$asyncState] ',
               style: TextStyle(
-                color: asyncState == 'data'
-                    ? const Color(0xFF4CAF50)
-                    : asyncState == 'loading'
-                        ? Colors.grey
-                        : const Color(0xFFE57373),
+                color: _asyncStateColor(asyncState),
                 fontWeight: FontWeight.bold,
               ),
             ),

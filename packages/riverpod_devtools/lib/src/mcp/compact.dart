@@ -21,16 +21,19 @@ const int _maxValueChars = 200;
 /// value, asyncState}` tree produced by `serializeValue` — to a concise form:
 /// a scalar or short string where possible, a small inline structure when it
 /// stays under [_maxValueChars], or a `Type(n)` / `{…n}` summary otherwise.
-/// An `asyncState` (loading/data/error) is preserved as a wrapper.
+/// An `asyncState` (loading/data/error) is preserved as a wrapper, with
+/// `isLoading: true` when a data / error state is being refreshed.
 Object? compactValue(Object? value) {
   if (value is! Map) return value;
 
   final asyncState = value['asyncState'];
+  final reloading = value['isLoading'] == true;
   final lossy = value['lossy'] == true;
   final core = _compactCore(value);
   if (asyncState is String || lossy) {
     return {
       if (asyncState is String) 'asyncState': asyncState,
+      if (reloading) 'isLoading': true,
       if (lossy) 'lossy': true,
       'value': core,
     };

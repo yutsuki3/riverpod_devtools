@@ -24,6 +24,12 @@
   nothing, which read as "no failures"; it now matches like
   `provider_failed`. An unknown `type` is an error that lists the accepted
   values.
+- **Fix: a refresh of an async provider shows as loading.** Reloading a
+  provider that already has data (e.g. after `invalidate`) keeps the previous
+  value with `asyncState: data`, so the reload looked settled and its time
+  was not measured. Such values now carry `isLoading: true` (also in MCP
+  output and after `redactValue`), DevTools marks them `(refreshing)`, and
+  the reload counts as a load in the stats.
 - **Fix: a failure is recorded even when the error's `toString()` throws.**
   The event used to be lost and the observer raised a second error; its
   message is now `<toString() threw …>`.

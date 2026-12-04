@@ -638,7 +638,12 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
     } catch (_) {
       shown = redactionFailedPlaceholder;
     }
-    return serializeValue(shown);
+    final serialized = serializeValue(shown);
+    // The rebuilt AsyncData / AsyncError has lost its loading flag.
+    if (isReloadingAsyncValue(value) && serialized['asyncState'] != null) {
+      serialized['isLoading'] = true;
+    }
+    return serialized;
   }
 
   /// [value] after [redact]. An [AsyncValue] is not passed as is: the

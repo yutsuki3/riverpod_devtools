@@ -117,6 +117,11 @@ class ProviderInfo {
   }
 
   String _formatValueForDisplay(Map<String, dynamic> data) {
+    // A data / error state being refreshed shows its previous value (#171).
+    if (data['isLoading'] == true) {
+      final settled = Map<String, dynamic>.of(data)..remove('isLoading');
+      return '${_formatValueForDisplay(settled)} (refreshing)';
+    }
     // Check if the value is a "wrapped" metadata Map
     final bool isWrapped = data.containsKey('type') ||
         data.containsKey('value') ||

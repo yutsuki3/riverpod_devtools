@@ -109,6 +109,22 @@ void main() {
       expect(stats.maxLoadDuration, const Duration(seconds: 1));
     });
 
+    test('a refresh that keeps its data is timed as a load (#171)', () {
+      final events = [
+        _event(EventType.added, 'a', base, value: {'asyncState': 'loading'}),
+        _event(EventType.updated, 'a', base.add(const Duration(seconds: 1)),
+            value: {'asyncState': 'data'}),
+        _event(EventType.updated, 'a', base.add(const Duration(seconds: 10)),
+            value: {'asyncState': 'data', 'isLoading': true}),
+        _event(EventType.updated, 'a', base.add(const Duration(seconds: 13)),
+            value: {'asyncState': 'data'}),
+      ];
+
+      final stats = computeProviderStats(events, now: base).single;
+      expect(stats.loadSampleCount, 2);
+      expect(stats.maxLoadDuration, const Duration(seconds: 3));
+    });
+
     test('a provider_failed event resolves a pending load', () {
       final events = [
         _event(EventType.added, 'a', base, value: {'asyncState': 'loading'}),
