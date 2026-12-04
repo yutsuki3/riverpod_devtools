@@ -145,8 +145,7 @@ Please use the [GitHub issue tracker](https://github.com/yutsuki3/riverpod_devto
 
 | riverpod_devtools | flutter_riverpod | Flutter  |
 |-------------------|------------------|----------|
-| next (Unreleased) | >=2.4.6 <4.0.0   | >=3.32.0 |
-| 1.4.x             | >=2.3.0 <4.0.0   | >=3.32.0 |
+| 1.4.x             | >=2.4.6 <4.0.0   | >=3.32.0 |
 | 1.3.x             | >=2.3.0 <4.0.0   | >=3.32.0 |
 | 1.2.x             | >=2.3.0 <4.0.0   | >=3.32.0 |
 | 1.1.x             | >=2.3.0 <4.0.0   | >=3.32.0 |
@@ -158,7 +157,7 @@ Please use the [GitHub issue tracker](https://github.com/yutsuki3/riverpod_devto
 | 0.2.x             | >=2.6.1 <4.0.0   | >=3.0.0  |
 | 0.1.x             | ^2.6.1           | >=3.0.0  |
 
-> The **next release** raises the `flutter_riverpod` minimum to 2.4.6: on 2.3.0–2.4.5 a failing async provider records no failure event. Earlier versions declared 2.3.0 but did not work fully below 2.4.6.
+> **1.4.0** raised the `flutter_riverpod` minimum to 2.4.6: on 2.3.0–2.4.5 a failing async provider records no failure event. Earlier versions declared 2.3.0 but did not work fully below 2.4.6.
 >
 > **0.6.0** raised the minimum Flutter/Dart SDK to support the bundled MCP server (`dart_mcp` requires a newer `async` than older Flutter SDKs ship). If you can't upgrade yet, pin `riverpod_devtools: ^0.5.0`.
 

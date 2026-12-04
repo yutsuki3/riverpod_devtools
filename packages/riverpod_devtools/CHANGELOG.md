@@ -1,5 +1,13 @@
-## Unreleased
+## 1.4.0
 
+**Re-run `dart run riverpod_devtools:analyze` after upgrading.** It now finds
+dependencies it missed before and reports provider names declared more than
+once.
+
+- **Breaking (dependency floor): `flutter_riverpod` / `riverpod` now need
+  2.4.6 or later** (was 2.3.0). On 2.3.0–2.4.5 a failing async provider
+  recorded no `provider_failed` event, so the declared minimum never fully
+  worked. CI now also tests the minimum itself.
 - **New: `RiverpodDevToolsObserver(mcpAccess: ...)`.** `McpAccess.readOnly`
   lets MCP tools read state but refuses `invalidate_provider`,
   `set_provider_value` and `clear_riverpod_logs`; `McpAccess.disabled` opens
@@ -11,6 +19,9 @@
   the `AsyncValue`. A redactor that throws records `<redaction failed>`,
   never the value. Provider names, family arguments and error messages are
   not redacted.
+- **New: `RiverpodDevToolsObserver(appName: ...)`.** `list_riverpod_apps`
+  shows it, with each app's `platform` and `pid`, to tell apart several apps
+  running at once.
 - **Security: the debug HTTP server limits what a local client can do.** A
   `POST /commands` body over 64 KB is refused with 413, and idle connections
   close after 30 seconds.
@@ -49,13 +60,6 @@
   `riverpod_dependencies.json` untouched**, instead of rewriting it with a
   new `generatedAt` (a diff with no content change, especially with
   `--watch`).
-- **Breaking (dependency floor): `flutter_riverpod` / `riverpod` now need
-  2.4.6 or later** (was 2.3.0). On 2.3.0–2.4.5 a failing async provider
-  recorded no `provider_failed` event, so the declared minimum never fully
-  worked. CI now also tests the minimum itself.
-- **New: `RiverpodDevToolsObserver(appName: ...)`.** `list_riverpod_apps`
-  shows it, with each app's `platform` and `pid`, to tell apart several apps
-  running at once.
 - **Fix: an observer only opens its MCP port once it sees a provider.** An
   observer created in a `build` method (a new, never-attached one on every
   rebuild) used to take one of the ten ports each time, until no port was
@@ -67,12 +71,6 @@
 - **Fix: a failure is recorded even when the error's `toString()` throws.**
   The event used to be lost and the observer raised a second error; its
   message is now `<toString() threw …>`.
-
-## 1.4.0
-
-**Re-run `dart run riverpod_devtools:analyze` after upgrading** to get the
-dependencies it missed before.
-
 - **Fix: the analyzer sees dependencies inside notifier classes.** A provider
   such as `NotifierProvider(MyNotifier.new)` was listed with none. `ref` calls
   in the notifier, its superclasses and mixins now count, also from other files.
