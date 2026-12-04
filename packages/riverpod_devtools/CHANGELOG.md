@@ -49,6 +49,10 @@
   `riverpod_dependencies.json` untouched**, instead of rewriting it with a
   new `generatedAt` (a diff with no content change, especially with
   `--watch`).
+- **Breaking (dependency floor): `flutter_riverpod` / `riverpod` now need
+  2.4.6 or later** (was 2.3.0). On 2.3.0–2.4.5 a failing async provider
+  recorded no `provider_failed` event, so the declared minimum never fully
+  worked. CI now also tests the minimum itself.
 - **New: `RiverpodDevToolsObserver(appName: ...)`.** `list_riverpod_apps`
   shows it, with each app's `platform` and `pid`, to tell apart several apps
   running at once.
