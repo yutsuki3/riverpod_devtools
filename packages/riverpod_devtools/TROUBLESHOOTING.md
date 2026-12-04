@@ -353,7 +353,7 @@ By design, v1 only writes **primitive** values (int/double/bool/String/null) int
 
 ### Two apps are running and tools hit the wrong one
 
-Call `list_riverpod_apps` and pass the chosen `port` to every other tool. Each debug app binds the first free port in `8788`–`8797`.
+Call `list_riverpod_apps` and pass the chosen `port` to every other tool. Each debug app binds the first free port in `8788`–`8797`. To tell them apart, give each one a name — `RiverpodDevToolsObserver(appName: 'shop')` — which `list_riverpod_apps` shows next to its `platform` and `pid`.
 
 ## JSON File Issues
 

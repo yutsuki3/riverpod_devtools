@@ -103,14 +103,23 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
   /// that hold secrets (auth tokens, personal data). It applies to DevTools
   /// and MCP alike, because both read the same recorded events. Error
   /// messages of failed providers are recorded as thrown.
+  ///
+  /// [appName] is shown by `list_riverpod_apps`, to tell apart several apps
+  /// running at once.
+  ///
+  /// The local port for MCP is opened when the observer first sees a
+  /// provider, so an observer that is never attached to a container (one
+  /// created in a `build` method, say) takes no port.
   RiverpodDevToolsObserver({
     int maxBufferSize = 1000,
     McpAccess mcpAccess = McpAccess.readWrite,
     RiverpodValueRedactor? redactValue,
+    String? appName,
   })  : _redactValue = redactValue,
+        _serveMcp = kDebugMode && mcpAccess != McpAccess.disabled,
         _httpServer = RiverpodDevToolsHttpServer(maxBufferSize: maxBufferSize) {
     if (kDebugMode) {
-      if (mcpAccess != McpAccess.disabled) unawaited(_httpServer.start());
+      _httpServer.appName = appName;
       _httpServer.commandsDisabled = mcpAccess != McpAccess.readWrite;
       _httpServer.commandHandler = executeCommand;
       _commandTarget = this;
@@ -134,6 +143,13 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
   static final List<RiverpodDevToolsObserver> _snapshotSources = [];
   static const _maxSnapshotSources = 8;
   bool _hasObserved = false;
+
+  /// Whether the HTTP server is to be started on the first event.
+  final bool _serveMcp;
+
+  /// Whether this observer has asked its HTTP server to start (#176).
+  @visibleForTesting
+  bool get httpServerStartedForTesting => _hasObserved && _serveMcp;
 
   /// All sources' providers, and their events merged oldest first. Each
   /// observer's own events keep their order. Only the newest events within
@@ -1149,6 +1165,8 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
   }) {
     if (!_hasObserved) {
       _hasObserved = true;
+      // Lazily, so observers that never observe take no port (#176).
+      if (_serveMcp) unawaited(_httpServer.start());
       _snapshotSources.add(this);
       if (_snapshotSources.length > _maxSnapshotSources) {
         _snapshotSources.removeAt(0);

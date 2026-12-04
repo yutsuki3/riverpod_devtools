@@ -3,6 +3,7 @@ class RiverpodDevToolsHttpServer {
   Map<String, Object?> Function(String action, String provider)?
       commandHandler;
   bool commandsDisabled = false;
+  String? appName;
   int? get boundPort => null;
   Future<void> start() async {}
   void stop() {}

@@ -49,6 +49,17 @@
   `riverpod_dependencies.json` untouched**, instead of rewriting it with a
   new `generatedAt` (a diff with no content change, especially with
   `--watch`).
+- **New: `RiverpodDevToolsObserver(appName: ...)`.** `list_riverpod_apps`
+  shows it, with each app's `platform` and `pid`, to tell apart several apps
+  running at once.
+- **Fix: an observer only opens its MCP port once it sees a provider.** An
+  observer created in a `build` method (a new, never-attached one on every
+  rebuild) used to take one of the ten ports each time, until no port was
+  left.
+- **Fix: filtering by a provider name that the app has never observed
+  says so.** `get_riverpod_logs`, `get_provider_state` and
+  `get_provider_stats` add a note with similar names (e.g. `countProvider` →
+  `counterProvider`) instead of an empty result with no hint.
 - **Fix: a failure is recorded even when the error's `toString()` throws.**
   The event used to be lost and the observer raised a second error; its
   message is now `<toString() threw …>`.

@@ -463,3 +463,54 @@ String? logsOmittedNote(int? sinceSeq, int? omitted) {
       '"limit" (it keeps the most recent). Raise "limit" or poll more often to '
       'see them; advancing "sinceSeq" past this result skips them.';
 }
+
+/// Up to [max] names in [known] that look like a misspelling of [query]:
+/// the same ignoring case, one containing the other, or a few edits apart.
+/// Closest first.
+List<String> similarProviderNames(
+  String query,
+  Iterable<String> known, {
+  int max = 3,
+}) {
+  final q = query.toLowerCase();
+  final scored = <(int, String)>[];
+  for (final name in {...known}) {
+    final n = name.toLowerCase();
+    final distance = _editDistance(q, n);
+    final close = distance <= (q.length ~/ 6).clamp(1, 3);
+    if (close || n.contains(q) || q.contains(n)) {
+      scored.add((distance, name));
+    }
+  }
+  scored.sort((a, b) {
+    final byDistance = a.$1.compareTo(b.$1);
+    return byDistance != 0 ? byDistance : a.$2.compareTo(b.$2);
+  });
+  return [for (final (_, name) in scored.take(max)) name];
+}
+
+int _editDistance(String a, String b) {
+  var previous = List<int>.generate(b.length + 1, (i) => i);
+  for (var i = 1; i <= a.length; i++) {
+    final current = List<int>.filled(b.length + 1, 0)..[0] = i;
+    for (var j = 1; j <= b.length; j++) {
+      final cost = a[i - 1] == b[j - 1] ? 0 : 1;
+      current[j] = [
+        previous[j] + 1,
+        current[j - 1] + 1,
+        previous[j - 1] + cost,
+      ].reduce((x, y) => x < y ? x : y);
+    }
+    previous = current;
+  }
+  return previous[b.length];
+}
+
+/// The note for a `provider` filter that matches no provider the app has
+/// observed, so an empty result is not read as "no events" (#176).
+String unknownProviderNote(String provider, List<String> suggestions) =>
+    'Note: no provider named or with instanceId "$provider" has been '
+    'observed in this app, so the result is empty.'
+    '${suggestions.isEmpty ? '' : ' Did you mean: ${suggestions.join(', ')}?'}'
+    ' get_provider_state without "provider" lists every name; a provider '
+    'that was never created does not appear until it is.';
