@@ -897,6 +897,7 @@ class InspectorNotifier extends ChangeNotifier {
     DateTime? dependenciesLoadedAt;
     DateTime? dependenciesGeneratedAt;
     String? dependenciesLoadError;
+    List<String>? dependenciesAmbiguousIn;
     try {
       final rawDeps = data['dependencies'];
       if (rawDeps is List) {
@@ -911,9 +912,18 @@ class InspectorNotifier extends ChangeNotifier {
           dependenciesSource = DependencySource.loadError;
         } else if (rawSource == 'name_mismatch') {
           dependenciesSource = DependencySource.nameMismatch;
+        } else if (rawSource == 'ambiguous') {
+          dependenciesSource = DependencySource.ambiguous;
         } else if (rawSource == 'none') {
           dependenciesSource = DependencySource.none;
         }
+      }
+
+      final rawAmbiguousIn = data['dependenciesAmbiguousIn'];
+      if (rawAmbiguousIn is List) {
+        dependenciesAmbiguousIn = [
+          for (final file in rawAmbiguousIn) file.toString(),
+        ];
       }
 
       final rawLoadError = data['dependenciesLoadError'];
@@ -985,6 +995,7 @@ class InspectorNotifier extends ChangeNotifier {
         dependenciesLoadedAt: dependenciesLoadedAt,
         dependenciesGeneratedAt: dependenciesGeneratedAt,
         dependenciesLoadError: dependenciesLoadError,
+        dependenciesAmbiguousIn: dependenciesAmbiguousIn,
         dependencyDetails: dependencyDetails,
         family: family,
         argument: argument,
@@ -1011,6 +1022,7 @@ class InspectorNotifier extends ChangeNotifier {
         dependenciesLoadedAt: dependenciesLoadedAt,
         dependenciesGeneratedAt: dependenciesGeneratedAt,
         dependenciesLoadError: dependenciesLoadError,
+        dependenciesAmbiguousIn: dependenciesAmbiguousIn,
         // Updates don't carry details; keep what the added event gave us.
         dependencyDetails:
             _state.providers[providerName]?.dependencyDetails ?? const [],
@@ -1053,6 +1065,8 @@ class InspectorNotifier extends ChangeNotifier {
             existing?.dependenciesGeneratedAt ?? dependenciesGeneratedAt,
         dependenciesLoadError:
             existing?.dependenciesLoadError ?? dependenciesLoadError,
+        dependenciesAmbiguousIn:
+            existing?.dependenciesAmbiguousIn ?? dependenciesAmbiguousIn,
         lastError: errorMap ?? {'message': 'Unknown error'},
         dependencyDetails: existing?.dependencyDetails ?? const [],
         family: family ?? existing?.family,
@@ -1085,6 +1099,7 @@ class InspectorNotifier extends ChangeNotifier {
           dependenciesLoadedAt: existing?.dependenciesLoadedAt,
           dependenciesGeneratedAt: existing?.dependenciesGeneratedAt,
           dependenciesLoadError: existing?.dependenciesLoadError,
+          dependenciesAmbiguousIn: existing?.dependenciesAmbiguousIn,
           dependencyDetails: existing?.dependencyDetails ?? const [],
           family: family ?? existing?.family,
           argument: argument ?? existing?.argument,

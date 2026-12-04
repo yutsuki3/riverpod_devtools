@@ -103,14 +103,23 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
   /// that hold secrets (auth tokens, personal data). It applies to DevTools
   /// and MCP alike, because both read the same recorded events. Error
   /// messages of failed providers are recorded as thrown.
+  ///
+  /// [appName] is shown by `list_riverpod_apps`, to tell apart several apps
+  /// running at once.
+  ///
+  /// The local port for MCP is opened when the observer first sees a
+  /// provider, so an observer that is never attached to a container (one
+  /// created in a `build` method, say) takes no port.
   RiverpodDevToolsObserver({
     int maxBufferSize = 1000,
     McpAccess mcpAccess = McpAccess.readWrite,
     RiverpodValueRedactor? redactValue,
+    String? appName,
   })  : _redactValue = redactValue,
+        _serveMcp = kDebugMode && mcpAccess != McpAccess.disabled,
         _httpServer = RiverpodDevToolsHttpServer(maxBufferSize: maxBufferSize) {
     if (kDebugMode) {
-      if (mcpAccess != McpAccess.disabled) unawaited(_httpServer.start());
+      _httpServer.appName = appName;
       _httpServer.commandsDisabled = mcpAccess != McpAccess.readWrite;
       _httpServer.commandHandler = executeCommand;
       _commandTarget = this;
@@ -134,6 +143,13 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
   static final List<RiverpodDevToolsObserver> _snapshotSources = [];
   static const _maxSnapshotSources = 8;
   bool _hasObserved = false;
+
+  /// Whether the HTTP server is to be started on the first event.
+  final bool _serveMcp;
+
+  /// Whether this observer has asked its HTTP server to start (#176).
+  @visibleForTesting
+  bool get httpServerStartedForTesting => _hasObserved && _serveMcp;
 
   /// All sources' providers, and their events merged oldest first. Each
   /// observer's own events keep their order. Only the newest events within
@@ -518,7 +534,8 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
     } catch (error) {
       return {
         'status': 'error',
-        'message': 'Failed to $action "${entry.name}": $error',
+        'message':
+            'Failed to $action "${entry.name}": ${errorMessageOf(error)}',
       };
     }
   }
@@ -605,7 +622,8 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
     } catch (error) {
       return {
         'status': 'error',
-        'message': 'Failed to set "${entry.name}" to $toSet: $error. The '
+        'message': 'Failed to set "${entry.name}" to $toSet: '
+            '${errorMessageOf(error)}. The '
             "provider's state type likely differs from the value's type.",
       };
     }
@@ -636,7 +654,12 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
     } catch (_) {
       shown = redactionFailedPlaceholder;
     }
-    return serializeValue(shown);
+    final serialized = serializeValue(shown);
+    // The rebuilt AsyncData / AsyncError has lost its loading flag.
+    if (isReloadingAsyncValue(value) && serialized['asyncState'] != null) {
+      serialized['isLoading'] = true;
+    }
+    return serialized;
   }
 
   /// [value] after [redact]. An [AsyncValue] is not passed as is: the
@@ -818,7 +841,7 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
       ..._buildProviderEventData(provider, id, instanceId),
       'error': {
         'type': error.runtimeType.toString(),
-        'message': truncateErrorMessage(error.toString()),
+        'message': errorMessageOf(error),
         'stackTrace': formatStackTrace(stackTrace),
       },
     });
@@ -1082,11 +1105,14 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
   /// Returns:
   /// - 'static' if metadata exists for this provider
   /// - 'load_error' if the dependency JSON was found but failed to parse
+  /// - 'ambiguous' if the JSON declares this name more than once with
+  ///   different dependencies, so neither is attributed (#172)
   /// - 'name_mismatch' if JSON was loaded but this provider name doesn't match
   /// - 'none' if no JSON data was loaded at all
   String _getDependencySource(String providerName) {
     final registry = RiverpodDevToolsRegistry.instance;
     if (registry.hasMetadata(providerName)) return 'static';
+    if (registry.ambiguousFiles(providerName) != null) return 'ambiguous';
     // A failed load is a distinct setup state: telling it apart from 'none'
     // lets the UI say "your JSON is broken" instead of "run the analyzer".
     if (registry.loadError != null) return 'load_error';
@@ -1120,6 +1146,10 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
       // attached while a load error is present.
       if (RiverpodDevToolsRegistry.instance.loadError case final String error)
         'dependenciesLoadError': error,
+      // The files that declare this name, while it is ambiguous.
+      if (RiverpodDevToolsRegistry.instance.ambiguousFiles(id.base)
+          case final List<String> files)
+        'dependenciesAmbiguousIn': files,
       'dependenciesLoadedAt': RiverpodDevToolsRegistry
           .instance.lastLoadedTimestamp?.millisecondsSinceEpoch,
       'dependenciesGeneratedAt': RiverpodDevToolsRegistry
@@ -1135,6 +1165,8 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
   }) {
     if (!_hasObserved) {
       _hasObserved = true;
+      // Lazily, so observers that never observe take no port (#176).
+      if (_serveMcp) unawaited(_httpServer.start());
       _snapshotSources.add(this);
       if (_snapshotSources.length > _maxSnapshotSources) {
         _snapshotSources.removeAt(0);

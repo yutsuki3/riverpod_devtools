@@ -96,6 +96,8 @@ Map<String, dynamic> _encodeProvider(ProviderInfo p) {
       'dependenciesGeneratedAt': p.dependenciesGeneratedAt!.toIso8601String(),
     if (p.dependenciesLoadError != null)
       'dependenciesLoadError': p.dependenciesLoadError,
+    if (p.dependenciesAmbiguousIn != null)
+      'dependenciesAmbiguousIn': p.dependenciesAmbiguousIn,
     if (p.lastError != null) 'lastError': p.lastError,
     if (p.dependencyDetails.isNotEmpty)
       'dependencyDetails': [
@@ -127,6 +129,9 @@ ProviderInfo _decodeProvider(Map<String, dynamic> json) {
     dependenciesLoadedAt: _parseDate(json['dependenciesLoadedAt']),
     dependenciesGeneratedAt: _parseDate(json['dependenciesGeneratedAt']),
     dependenciesLoadError: json['dependenciesLoadError']?.toString(),
+    dependenciesAmbiguousIn: json['dependenciesAmbiguousIn'] is List
+        ? _asStringList(json['dependenciesAmbiguousIn'])
+        : null,
     lastError: _asStringMap(json['lastError']),
     dependencyDetails: [
       if (json['dependencyDetails'] is List)
@@ -210,6 +215,8 @@ DependencySource _decodeSource(dynamic raw) {
       return DependencySource.loadError;
     case 'nameMismatch':
       return DependencySource.nameMismatch;
+    case 'ambiguous':
+      return DependencySource.ambiguous;
     case 'none':
     default:
       return DependencySource.none;

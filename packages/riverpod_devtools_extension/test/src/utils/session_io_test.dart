@@ -170,6 +170,27 @@ void main() {
       );
     });
 
+    test('round-trips the ambiguous-name state (#172)', () {
+      final providers = <String, ProviderInfo>{
+        '_filter': ProviderInfo(
+          id: '9',
+          name: '_filter',
+          value: const {'type': 'int', 'value': 1},
+          status: ProviderStatus.active,
+          dependenciesSource: DependencySource.ambiguous,
+          dependenciesAmbiguousIn: const ['lib/a.dart', 'lib/b.dart'],
+        ),
+      };
+
+      final encoded = encodeSession(providers: providers, events: const []);
+      final decoded = decodeSession(
+          jsonDecode(jsonEncode(encoded)) as Map<String, dynamic>);
+
+      final provider = decoded.providers['_filter']!;
+      expect(provider.dependenciesSource, DependencySource.ambiguous);
+      expect(provider.dependenciesAmbiguousIn, ['lib/a.dart', 'lib/b.dart']);
+    });
+
     test('rejects JSON without a formatVersion', () {
       expect(
         () => decodeSession(const {'providers': [], 'events': []}),

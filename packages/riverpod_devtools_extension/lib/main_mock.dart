@@ -63,6 +63,12 @@ class _MockAppState extends State<_MockApp> {
           '#2      main (package:my_app/main.dart:12:3)',
     };
 
+    const newsFeed = {
+      'type': 'AsyncData<List<String>>',
+      'asyncState': 'data',
+      'string': '[Release 1.4.0, Riverpod tips]',
+    };
+
     // Two updates of a structured value, used to demo the event value diff
     // (#57): items 2->3, total changes, a coupon appears. Kept as locals so
     // `?compare` can pick this exact pair.
@@ -315,6 +321,42 @@ class _MockAppState extends State<_MockApp> {
         timestamp: at(70),
         seq: 149,
       ),
+
+      // A refresh in progress (#171): the provider keeps its previous data
+      // while it reloads, flagged `isLoading: true`.
+      // `?select=newsFeedProvider` shows the `[data · refreshing]` badge.
+      ProviderEvent(
+        type: EventType.updated,
+        providerId: '20',
+        providerName: 'newsFeedProvider',
+        previousValue: newsFeed,
+        value: {...newsFeed, 'isLoading': true},
+        timestamp: at(4),
+        seq: 152,
+      ),
+      ProviderEvent(
+        type: EventType.updated,
+        providerId: '20',
+        providerName: 'newsFeedProvider',
+        previousValue: const {
+          'type': 'AsyncLoading<List<String>>',
+          'asyncState': 'loading',
+        },
+        value: newsFeed,
+        timestamp: at(44),
+        seq: 151,
+      ),
+      ProviderEvent(
+        type: EventType.added,
+        providerId: '20',
+        providerName: 'newsFeedProvider',
+        value: const {
+          'type': 'AsyncLoading<List<String>>',
+          'asyncState': 'loading',
+        },
+        timestamp: at(45),
+        seq: 150,
+      ),
     ];
 
     DependencyDetail dep(String name, String type) => DependencyDetail(
@@ -434,6 +476,14 @@ class _MockAppState extends State<_MockApp> {
         dependenciesSource: DependencySource.static,
         dependenciesLoadedAt: at(63),
       ),
+      'newsFeedProvider': ProviderInfo(
+        id: '20',
+        name: 'newsFeedProvider',
+        value: {...newsFeed, 'isLoading': true},
+        status: ProviderStatus.active,
+        dependenciesSource: DependencySource.static,
+        dependenciesLoadedAt: at(63),
+      ),
       'sessionProvider': ProviderInfo(
         id: '10c',
         name: 'sessionProvider',
@@ -500,6 +550,19 @@ class _MockAppState extends State<_MockApp> {
         dependenciesSource: DependencySource.loadError,
         dependenciesLoadError:
             'FormatException: Unexpected character (at line 3, character 8)',
+      ),
+      // Two private providers named `_filter` in different files (#172).
+      // `?select=_filter` and expand "Ambiguous Provider Name".
+      '_filter': ProviderInfo(
+        id: '21',
+        name: '_filter',
+        value: const {'type': 'String', 'value': 'recent'},
+        status: ProviderStatus.active,
+        dependenciesSource: DependencySource.ambiguous,
+        dependenciesAmbiguousIn: const [
+          'lib/feed/feed_page.dart',
+          'lib/search/search_page.dart',
+        ],
       ),
       // An unnamed hand-written provider: reported by its type, so it cannot
       // match the JSON. Select it and expand "Provider Name Mismatch".

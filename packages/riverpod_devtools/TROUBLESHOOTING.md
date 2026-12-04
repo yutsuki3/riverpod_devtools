@@ -176,6 +176,31 @@
    `riverpod_generator` options in `build.yaml` since 1.2.1; upgrade and re-run
    it. `@Riverpod(name: ...)` is honored as well.
 
+### "Ambiguous Provider Name" / analyzer warns a name is declared more than once
+
+**Symptom**: `dart run riverpod_devtools:analyze` prints
+`"_filter" is declared more than once: lib/a.dart, lib/b.dart`, and DevTools
+shows **Ambiguous Provider Name** instead of the provider's dependencies (MCP:
+`dependenciesSource: "ambiguous"`, and `get_dependency_graph` names it in
+`edgesNote`).
+
+**Cause**: Two providers have the same name — typically private providers
+such as `final _filter = Provider(...)` in different files. At runtime the
+app only sees a provider's name, not its file, so it cannot tell which
+declaration is running. Rather than show one provider's dependencies on the
+other, both are left without static dependencies. (Declarations that depend
+on exactly the same providers are kept, since the result is the same.)
+
+**Solution**: Give each provider a unique name — rename one of the variables,
+or pass a distinct `name:` that the analyzer and the runtime both use:
+```dart
+// lib/a.dart
+final _articleFilter = Provider((ref) => ref.watch(aProvider));
+// lib/b.dart
+final _userFilter = Provider((ref) => ref.watch(bProvider));
+```
+Then re-run `dart run riverpod_devtools:analyze` and hot-restart.
+
 ## General DevTools Issues
 
 ### Extension not showing in DevTools
@@ -328,7 +353,7 @@ By design, v1 only writes **primitive** values (int/double/bool/String/null) int
 
 ### Two apps are running and tools hit the wrong one
 
-Call `list_riverpod_apps` and pass the chosen `port` to every other tool. Each debug app binds the first free port in `8788`–`8797`.
+Call `list_riverpod_apps` and pass the chosen `port` to every other tool. Each debug app binds the first free port in `8788`–`8797`. To tell them apart, give each one a name — `RiverpodDevToolsObserver(appName: 'shop')` — which `list_riverpod_apps` shows next to its `platform` and `pid`.
 
 ## JSON File Issues
 

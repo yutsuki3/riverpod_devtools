@@ -109,9 +109,10 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
     name: 'list_riverpod_apps',
     annotations: _readOnly,
     description:
-        'List running debug apps exposing Riverpod (port, provider count, '
-        'event count). Only needed when several apps run — pass the chosen '
-        '"port" to the other tools. A single app is auto-selected.',
+        'List running debug apps exposing Riverpod (port, appName if the app '
+        'sets one, platform, pid, provider count, event count). Only needed '
+        'when several apps run — pass the chosen "port" to the other tools. '
+        'A single app is auto-selected.',
     inputSchema: Schema.object(properties: {}),
   );
 
@@ -143,8 +144,9 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
         ),
         'type': Schema.string(
           description:
-              'Only this kind: provider_added / provider_updated / '
-              'provider_failed / provider_disposed (failed = errors only).',
+              'Only this kind: added / updated / failed / disposed (failed '
+              '= errors only). The provider_ form (provider_failed) works '
+              'too; any other value is an error.',
         ),
         'sinceSeq': Schema.int(
           description:
@@ -328,9 +330,22 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
   }
 
   FutureOr<CallToolResult> _getRiverpodLogs(CallToolRequest request) async {
+    final arguments = request.arguments ?? const {};
+    // Normalized here, not only in the app, so the short form also works
+    // with apps from before the app accepted it. An unknown kind would
+    // otherwise read as "no such events".
+    String? type;
+    if (arguments['type'] case final String raw when raw.trim().isNotEmpty) {
+      type = normalizeEventType(raw);
+      if (type == null) {
+        return CallToolResult(
+          content: [TextContent(text: unknownEventTypeMessage(raw))],
+          isError: true,
+        );
+      }
+    }
     final (port, err) = await _resolvePort(request);
     if (err != null) return err;
-    final arguments = request.arguments ?? const {};
     final queryParameters = <String, String>{
       // dart_mcp validates arguments against the schema before this runs,
       // rejecting strings and fractional numbers — but whole doubles
@@ -340,8 +355,7 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
       if (arguments['provider'] case final String provider
           when provider.isNotEmpty)
         'provider': provider,
-      if (arguments['type'] case final String type when type.isNotEmpty)
-        'type': type,
+      if (type != null) 'type': type,
       if (coerceInt(arguments['sinceSeq']) case final int sinceSeq)
         'sinceSeq': '$sinceSeq',
       if (coerceInt(arguments['since']) case final int since) 'since': '$since',
@@ -356,6 +370,7 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
     int? omittedBySize;
     int? oldestReturnedTs;
     String? appView;
+    String? unknownProvider;
     final result = await _request(
       port!,
       'GET',
@@ -373,6 +388,7 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
           headers.value('x-riverpod-oldest-returned-ts') ?? '',
         );
         appView = headers.value('x-riverpod-view');
+        unknownProvider = _unknownProviderNote(headers, arguments);
       },
       (body) {
         // Already reshaped by the app. An app from before 1.3.1 ignores
@@ -397,30 +413,63 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
       logsGapNote(sinceSeq, oldestSeq),
       logsOmittedNote(sinceSeq, omittedByLimit),
       logsSizeNote(omittedBySize, oldestReturnedTs, sinceSeq),
-    ].whereType<String>();
-    if (notes.isEmpty || result.isError == true) return result;
+      unknownProvider,
+    ];
+    return _withNotes(result, notes);
+  }
+
+  /// [result] with each non-null note appended as its own text block, so
+  /// the main JSON block stays parseable as is.
+  static CallToolResult _withNotes(
+    CallToolResult result,
+    List<String?> notes,
+  ) {
+    final present = notes.whereType<String>();
+    if (present.isEmpty || result.isError == true) return result;
     return CallToolResult(
       content: [
         ...result.content,
-        for (final note in notes) TextContent(text: note),
+        for (final note in present) TextContent(text: note),
       ],
     );
+  }
+
+  /// The note for a `provider` argument the app has never seen, from the
+  /// `x-riverpod-unknown-provider` header (absent from older apps).
+  static String? _unknownProviderNote(
+    io.HttpHeaders headers,
+    Map<String, Object?> arguments,
+  ) {
+    final raw = headers.value('x-riverpod-unknown-provider');
+    final provider = arguments['provider'];
+    if (raw == null || provider is! String) return null;
+    List<String> suggestions;
+    try {
+      suggestions = [for (final name in jsonDecode(raw) as List) '$name'];
+    } catch (_) {
+      suggestions = const [];
+    }
+    return unknownProviderNote(provider, suggestions);
   }
 
   FutureOr<CallToolResult> _getProviderState(CallToolRequest request) async {
     final (port, err) = await _resolvePort(request);
     if (err != null) return err;
     final view = (request.arguments ?? const {})['view'] as String? ?? 'compact';
-    return _request(
+    String? unknownProvider;
+    final result = await _request(
       port!,
       'GET',
       '/providers',
       queryParameters: _providerQuery(request),
+      onHeaders: (headers) => unknownProvider =
+          _unknownProviderNote(headers, request.arguments ?? const {}),
       (body) => _reshaped(body, (decoded) {
         if (decoded is! List) return decoded;
         return view == 'full' ? decoded : compactState(decoded);
       }),
     );
+    return _withNotes(result, [unknownProvider]);
   }
 
   /// Parses [body], applies [transform] to the decoded JSON, and returns the
@@ -462,16 +511,20 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
     final (port, err) = await _resolvePort(request);
     if (err != null) return err;
     final full = (request.arguments ?? const {})['view'] == 'full';
-    return _request(
+    String? unknownProvider;
+    final result = await _request(
       port!,
       'GET',
       '/stats',
       queryParameters: _providerQuery(request),
+      onHeaders: (headers) => unknownProvider =
+          _unknownProviderNote(headers, request.arguments ?? const {}),
       (body) => _reshaped(body, (decoded) {
         if (decoded is! Map || full) return decoded;
         return compactStats(decoded.cast<Object?, Object?>());
       }),
     );
+    return _withNotes(result, [unknownProvider]);
   }
 
   Map<String, String> _providerQuery(CallToolRequest request) => {

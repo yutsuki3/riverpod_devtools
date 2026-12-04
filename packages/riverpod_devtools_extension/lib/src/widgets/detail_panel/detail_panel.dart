@@ -313,6 +313,19 @@ class DetailPanel extends StatelessWidget {
                         ],
                       )
                     : provider.dependenciesSource ==
+                            DependencySource.ambiguous
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const SizedBox(height: 2),
+                              LoadErrorDropdown.ambiguous(
+                                theme: theme,
+                                name: provider.appName,
+                                files: provider.dependenciesAmbiguousIn,
+                              ),
+                            ],
+                          )
+                        : provider.dependenciesSource ==
                             DependencySource.nameMismatch
                         ? // Provider name mismatch warning (no Depends On/Used By sections)
                         Column(

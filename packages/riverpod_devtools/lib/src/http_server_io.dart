@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'graph_builder.dart';
 import 'logs_response.dart';
+import 'mcp/compact.dart' show normalizeEventType, similarProviderNames;
 import 'mcp_constants.dart';
 import 'provider_stats.dart';
 import 'utils/coerce_int.dart';
@@ -92,6 +93,10 @@ class RiverpodDevToolsHttpServer {
   /// and `DELETE /logs` are then refused, while every read endpoint keeps
   /// working.
   bool commandsDisabled = false;
+
+  /// Shown by `/ping` (and so by `list_riverpod_apps`) to tell running apps
+  /// apart; see `RiverpodDevToolsObserver(appName:)`.
+  String? appName;
 
   Future<void> start() async {
     // Avoid binding a real socket during `flutter test` runs — consumers
@@ -210,6 +215,33 @@ class RiverpodDevToolsHttpServer {
   /// matching [provider] when given — [provider] matches either a display
   /// name (may return several entries when the name is shared) or an exact
   /// instanceId. Empty if nothing matches / was disposed.
+  /// Null when [provider] names (or is the instanceId of) a provider this
+  /// server has seen, in its current state or its buffered events; otherwise
+  /// the known names that look like it (#176).
+  List<String>? unknownProviderSuggestions(String provider) {
+    final names = <String>{};
+    bool known(Map<String, Object?> entry) {
+      if (entry['provider'] == provider || entry['instanceId'] == provider) {
+        return true;
+      }
+      if (entry['provider'] case final String name) names.add(name);
+      return false;
+    }
+
+    if (_providerSnapshot.values.any(known) || _buffer.any(known)) return null;
+    return similarProviderNames(provider, names);
+  }
+
+  /// The `x-riverpod-unknown-provider` header for a request filtered by
+  /// [provider]: present (a JSON list of similar names) only when no such
+  /// provider has been seen.
+  Map<String, String> _unknownProviderHeader(String? provider) {
+    if (provider == null || provider.isEmpty) return const {};
+    final suggestions = unknownProviderSuggestions(provider);
+    if (suggestions == null) return const {};
+    return {'x-riverpod-unknown-provider': jsonEncode(suggestions)};
+  }
+
   List<Map<String, Object?>> providerSnapshot({String? provider}) {
     // Whether a name is shared is a fact about the live providers now, not
     // about what was true when each entry's last event was recorded.
@@ -285,12 +317,12 @@ class RiverpodDevToolsHttpServer {
   }
 
   /// Returns buffered events, optionally filtered by provider (name or
-  /// instanceId), event
-  /// [type] (e.g. `provider_failed`), and/or a timestamp window ([since] /
-  /// [until], inclusive, in milliseconds since epoch) and/or to events newer
-  /// than [sinceSeq] (exclusive — pass the last `seq` already seen to fetch
-  /// only what came after it), truncated to the most
-  /// recent [limit] entries (chronological order is preserved). A negative
+  /// instanceId), event [type] (`provider_failed`, or the short `failed`
+  /// that compact output shows; anything else matches only itself), and/or
+  /// a timestamp window ([since] / [until], inclusive, in milliseconds since
+  /// epoch) and/or to events newer than [sinceSeq] (exclusive — pass the
+  /// last `seq` already seen to fetch only what came after it), truncated to
+  /// the most recent [limit] entries (chronological order is preserved). A negative
   /// [limit] is treated as 0 (empty result).
   List<Map<String, Object?>> eventsFor({
     String? provider,
@@ -303,6 +335,7 @@ class RiverpodDevToolsHttpServer {
     if (limit != null && limit < 0) limit = 0;
     final hasProvider = provider != null && provider.isNotEmpty;
     final hasType = type != null && type.isNotEmpty;
+    if (hasType) type = normalizeEventType(type) ?? type;
     final hasWindow = since != null || until != null;
     final hasSinceSeq = sinceSeq != null;
     if (hasProvider || hasType || hasWindow || hasSinceSeq) {
@@ -388,6 +421,10 @@ class RiverpodDevToolsHttpServer {
         await _writeJson(request, {
           'riverpodDevtools': true,
           'port': _server?.port,
+          // Tells apps apart in list_riverpod_apps (#176).
+          if (appName != null) 'appName': appName,
+          'platform': Platform.operatingSystem,
+          'pid': pid,
           'providerCount': _providerSnapshot.length,
           'eventCount': _buffer.length,
         });
@@ -465,25 +502,33 @@ class RiverpodDevToolsHttpServer {
           headers: {
             'x-riverpod-oldest-seq': '${oldestSeq ?? ''}',
             if (omitted > 0) 'x-riverpod-omitted-by-limit': '$omitted',
+            ..._unknownProviderHeader(params['provider']),
             ...response.headers,
           },
         );
       } else if (request.method == 'GET' && request.uri.path == '/providers') {
-        final snapshot = providerSnapshot(
-          provider: request.uri.queryParameters['provider'],
+        final provider = request.uri.queryParameters['provider'];
+        await _writeJson(
+          request,
+          providerSnapshot(provider: provider),
+          headers: _unknownProviderHeader(provider),
         );
-        await _writeJson(request, snapshot);
       } else if (request.method == 'GET' && request.uri.path == '/graph') {
         await _writeJson(
           request,
           graph(focus: request.uri.queryParameters['provider']),
         );
       } else if (request.method == 'GET' && request.uri.path == '/stats') {
+        final provider = request.uri.queryParameters['provider'];
         final stats = buildProviderStats(
           _buffer.toList(growable: false),
-          provider: request.uri.queryParameters['provider'],
+          provider: provider,
         );
-        await _writeJson(request, stats);
+        await _writeJson(
+          request,
+          stats,
+          headers: _unknownProviderHeader(provider),
+        );
       } else if (request.method == 'POST' && request.uri.path == '/commands') {
         await _handleCommand(request);
       } else if (request.method == 'DELETE' && request.uri.path == '/logs') {
@@ -595,9 +640,15 @@ class RiverpodDevToolsHttpServer {
     await request.response.close();
   }
 
-  Future<void> _writeJson(HttpRequest request, Object payload) => _writeBody(
+  Future<void> _writeJson(
+    HttpRequest request,
+    Object payload, {
+    Map<String, String> headers = const {},
+  }) =>
+      _writeBody(
         request,
         jsonEncode(payload, toEncodable: (obj) => obj.toString()),
+        headers: headers,
       );
 
   Future<void> _writeBody(

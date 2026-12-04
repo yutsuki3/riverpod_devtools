@@ -10,6 +10,8 @@
 // test exhaustively.
 library;
 
+import 'dart:convert';
+
 /// Values longer than this (as their compact string form) are truncated, and
 /// structured `value` payloads larger than this (JSON-encoded) are summarized
 /// instead of inlined.
@@ -19,16 +21,19 @@ const int _maxValueChars = 200;
 /// value, asyncState}` tree produced by `serializeValue` — to a concise form:
 /// a scalar or short string where possible, a small inline structure when it
 /// stays under [_maxValueChars], or a `Type(n)` / `{…n}` summary otherwise.
-/// An `asyncState` (loading/data/error) is preserved as a wrapper.
+/// An `asyncState` (loading/data/error) is preserved as a wrapper, with
+/// `isLoading: true` when a data / error state is being refreshed.
 Object? compactValue(Object? value) {
   if (value is! Map) return value;
 
   final asyncState = value['asyncState'];
+  final reloading = value['isLoading'] == true;
   final lossy = value['lossy'] == true;
   final core = _compactCore(value);
   if (asyncState is String || lossy) {
     return {
       if (asyncState is String) 'asyncState': asyncState,
+      if (reloading) 'isLoading': true,
       if (lossy) 'lossy': true,
       'value': core,
     };
@@ -117,6 +122,30 @@ int _estimateLength(Object? value, [int budget = _maxValueChars + 1]) {
   }
   return value.toString().length;
 }
+
+/// The event kinds, in the full form the app records.
+const List<String> eventTypes = [
+  'provider_added',
+  'provider_updated',
+  'provider_failed',
+  'provider_disposed',
+];
+
+/// The full form of an event kind given in either form (`failed` or
+/// `provider_failed`, as compact output and raw events spell it), or null
+/// when [type] is not an event kind.
+String? normalizeEventType(String type) {
+  final t = type.trim().toLowerCase();
+  final full = t.startsWith('provider_') ? t : 'provider_$t';
+  return eventTypes.contains(full) ? full : null;
+}
+
+/// The error for a `type` filter that [normalizeEventType] rejects: names
+/// the value and the accepted ones.
+String unknownEventTypeMessage(String type) =>
+    'Unknown "type" ${jsonEncode(type)}. Use one of: '
+    '${eventTypes.map(_shortType).join(', ')} (or the same with a '
+    'provider_ prefix, e.g. provider_failed).';
 
 /// The short event kind, dropping the `provider_` prefix (e.g.
 /// `provider_updated` → `updated`).
@@ -434,3 +463,54 @@ String? logsOmittedNote(int? sinceSeq, int? omitted) {
       '"limit" (it keeps the most recent). Raise "limit" or poll more often to '
       'see them; advancing "sinceSeq" past this result skips them.';
 }
+
+/// Up to [max] names in [known] that look like a misspelling of [query]:
+/// the same ignoring case, one containing the other, or a few edits apart.
+/// Closest first.
+List<String> similarProviderNames(
+  String query,
+  Iterable<String> known, {
+  int max = 3,
+}) {
+  final q = query.toLowerCase();
+  final scored = <(int, String)>[];
+  for (final name in {...known}) {
+    final n = name.toLowerCase();
+    final distance = _editDistance(q, n);
+    final close = distance <= (q.length ~/ 6).clamp(1, 3);
+    if (close || n.contains(q) || q.contains(n)) {
+      scored.add((distance, name));
+    }
+  }
+  scored.sort((a, b) {
+    final byDistance = a.$1.compareTo(b.$1);
+    return byDistance != 0 ? byDistance : a.$2.compareTo(b.$2);
+  });
+  return [for (final (_, name) in scored.take(max)) name];
+}
+
+int _editDistance(String a, String b) {
+  var previous = List<int>.generate(b.length + 1, (i) => i);
+  for (var i = 1; i <= a.length; i++) {
+    final current = List<int>.filled(b.length + 1, 0)..[0] = i;
+    for (var j = 1; j <= b.length; j++) {
+      final cost = a[i - 1] == b[j - 1] ? 0 : 1;
+      current[j] = [
+        previous[j] + 1,
+        current[j - 1] + 1,
+        previous[j - 1] + cost,
+      ].reduce((x, y) => x < y ? x : y);
+    }
+    previous = current;
+  }
+  return previous[b.length];
+}
+
+/// The note for a `provider` filter that matches no provider the app has
+/// observed, so an empty result is not read as "no events" (#176).
+String unknownProviderNote(String provider, List<String> suggestions) =>
+    'Note: no provider named or with instanceId "$provider" has been '
+    'observed in this app, so the result is empty.'
+    '${suggestions.isEmpty ? '' : ' Did you mean: ${suggestions.join(', ')}?'}'
+    ' get_provider_state without "provider" lists every name; a provider '
+    'that was never created does not appear until it is.';

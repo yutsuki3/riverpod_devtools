@@ -31,6 +31,22 @@ void main() {
       notifier.dispose();
     });
 
+    test('decodes an ambiguous dependency source with its files (#172)', () {
+      notifier.handleExtensionEvent('riverpod:provider_added', {
+        'provider': '_filter',
+        'providerId': 'p1',
+        'seq': 1,
+        'value': {'type': 'int', 'value': 1},
+        'dependencies': const <String>[],
+        'dependenciesSource': 'ambiguous',
+        'dependenciesAmbiguousIn': const ['lib/a.dart', 'lib/b.dart'],
+      });
+
+      final provider = notifier.state.providers['_filter']!;
+      expect(provider.dependenciesSource, DependencySource.ambiguous);
+      expect(provider.dependenciesAmbiguousIn, ['lib/a.dart', 'lib/b.dart']);
+    });
+
     test('a state-reset disposal is logged but keeps the provider active', () {
       Map<String, dynamic> data(int seq, [Map<String, dynamic>? extra]) => {
             'provider': 'doubled',

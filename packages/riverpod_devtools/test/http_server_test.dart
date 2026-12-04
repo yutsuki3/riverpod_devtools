@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod_devtools/src/http_server_io.dart';
+import 'package:riverpod_devtools/src/mcp/compact.dart' show eventTypes;
 
 void main() {
   group('RiverpodDevToolsHttpServer event buffer', () {
@@ -85,6 +86,21 @@ void main() {
       final failed = server.eventsFor(type: 'provider_failed');
       expect(failed, hasLength(1));
       expect(failed.single['type'], 'provider_failed');
+    });
+
+    test('eventsFor accepts the short type that compact output shows', () {
+      final server = RiverpodDevToolsHttpServer();
+      for (final type in eventTypes) {
+        server.addEvent({'type': type, 'provider': 'a'});
+      }
+
+      for (final type in eventTypes) {
+        final short = type.substring('provider_'.length);
+        expect(server.eventsFor(type: short), server.eventsFor(type: type));
+        expect(server.eventsFor(type: short).single['type'], type);
+      }
+      // Anything else still matches only itself.
+      expect(server.eventsFor(type: 'bogus'), isEmpty);
     });
 
     test('eventsFor combines provider and type filters with a limit', () {

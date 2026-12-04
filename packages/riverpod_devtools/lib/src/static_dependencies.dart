@@ -128,6 +128,16 @@ class RiverpodDevToolsRegistry {
   /// Timestamp when the JSON file was generated (from JSON metadata)
   DateTime? _jsonGeneratedTimestamp;
 
+  /// Names that more than one provider in the loaded JSON declares with
+  /// different dependencies (e.g. private `_filter` in two files), mapped to
+  /// the files that declare them. At runtime the observer only sees the
+  /// name, so their dependencies are not attributed to either (#172).
+  final Map<String, List<String>> _ambiguous = {};
+
+  /// Names the last successful [loadFromJson] registered, so the next one
+  /// can drop those it no longer lists (#175).
+  final Set<String> _jsonNames = {};
+
   /// Reason the most recent [loadFromJson] failed, or null if it succeeded (or
   /// was never called). Retained — not just printed — so the failure can be
   /// surfaced in-band (e.g. as a dependency-graph `edgesNote`) instead of
@@ -175,6 +185,15 @@ class RiverpodDevToolsRegistry {
     return _metadata.containsKey(providerName);
   }
 
+  /// The files that declare [providerName] when the loaded JSON has more than
+  /// one provider of that name with different dependencies, or null. Such a
+  /// name has no metadata: the observer cannot tell which one is running.
+  List<String>? ambiguousFiles(String providerName) =>
+      _ambiguous[providerName];
+
+  /// Every name with [ambiguousFiles], mapped to its files.
+  Map<String, List<String>> get ambiguousNames => Map.unmodifiable(_ambiguous);
+
   /// Get all registered provider names
   List<String> get allProviderNames => _metadata.keys.toList();
 
@@ -184,6 +203,8 @@ class RiverpodDevToolsRegistry {
   void clear() {
     _metadata.clear();
     _dependencyNamesCache.clear();
+    _ambiguous.clear();
+    _jsonNames.clear();
     _lastLoadError = null;
   }
 
@@ -216,6 +237,10 @@ class RiverpodDevToolsRegistry {
   /// This is used by the CLI tool approach. The JSON format should match
   /// the output from `dart run riverpod_devtools:analyze`.
   ///
+  /// A successful load replaces the providers an earlier load registered
+  /// (providers [register]ed in code are kept). A file that fails to parse
+  /// changes nothing and sets [loadError].
+  ///
   /// Example:
   /// ```dart
   /// void main() async {
@@ -228,39 +253,50 @@ class RiverpodDevToolsRegistry {
   /// }
   /// ```
   void loadFromJson(String jsonString) {
+    // Everything is parsed before anything changes, so a bad file leaves the
+    // previous data as it was instead of a partial mix (#175).
+    final Map<String, List<StaticProviderMetadata>> loaded;
+    final Map<String, List<String>> ambiguous;
+    final DateTime? generatedAt;
     try {
-      final Map<String, dynamic> json = jsonDecode(jsonString) as Map<String, dynamic>;
+      final Map<String, dynamic> json =
+          jsonDecode(jsonString) as Map<String, dynamic>;
 
-      // Try to read the generatedAt timestamp from JSON if available
       final generatedAtStr = json['generatedAt'] as String?;
-      if (generatedAtStr != null) {
-        try {
-          _jsonGeneratedTimestamp = DateTime.parse(generatedAtStr);
-        } catch (e) {
-          // If parsing fails, ignore and fall back to load timestamp
-        }
-      }
+      generatedAt =
+          generatedAtStr == null ? null : DateTime.tryParse(generatedAtStr);
 
       final providers = json['providers'] as List<dynamic>?;
-
-      if (providers != null) {
-        for (final providerJson in providers) {
-          final providerMap = providerJson as Map<String, dynamic>;
-          final name = providerMap['name'] as String;
-          final dependencies = (providerMap['dependencies'] as List<dynamic>)
-              .map((depJson) => _parseDependency(depJson as Map<String, dynamic>))
-              .toList();
-
-          register(StaticProviderMetadata(
-            name: name,
-            dependencies: dependencies,
-          ));
-        }
+      // Grouped by name first: two providers may share one (#172).
+      final byName = <String, List<(StaticProviderMetadata, String?)>>{};
+      for (final providerJson in providers ?? const []) {
+        final providerMap = providerJson as Map<String, dynamic>;
+        final name = providerMap['name'] as String;
+        final dependencies = (providerMap['dependencies'] as List<dynamic>)
+            .map((depJson) => _parseDependency(depJson as Map<String, dynamic>))
+            .toList();
+        final location = providerMap['location'];
+        final file = location is Map ? location['file'] as String? : null;
+        (byName[name] ??= []).add((
+          StaticProviderMetadata(name: name, dependencies: dependencies),
+          file,
+        ));
       }
 
-      // Record the timestamp when the JSON was successfully loaded
-      _lastLoadedTimestamp = DateTime.now();
-      _lastLoadError = null;
+      loaded = {};
+      ambiguous = {};
+      for (final MapEntry(key: name, value: entries) in byName.entries) {
+        final dependencySets = {
+          for (final (metadata, _) in entries)
+            metadata.dependencies.map((d) => d.providerName).join(','),
+        };
+        if (dependencySets.length == 1) {
+          // One provider, or several that depend on the same providers.
+          loaded[name] = [entries.first.$1];
+        } else {
+          ambiguous[name] = [for (final (_, file) in entries) file ?? '?'];
+        }
+      }
     } catch (e) {
       // Don't rethrow — a bad file must not break app startup. But retain the
       // reason (in addition to logging it) so DevTools / MCP can surface it,
@@ -268,8 +304,42 @@ class RiverpodDevToolsRegistry {
       _lastLoadError = e.toString();
       // ignore: avoid_print
       print('Warning: Failed to load riverpod dependencies from JSON: $e');
+      return;
+    }
+
+    // A successful load replaces what the previous JSON provided; entries
+    // registered in code are kept (#175).
+    for (final name in _jsonNames) {
+      _metadata.remove(name);
+      _dependencyNamesCache.remove(name);
+    }
+    _jsonNames.clear();
+    for (final name in ambiguous.keys) {
+      _metadata.remove(name);
+      _dependencyNamesCache.remove(name);
+    }
+    for (final MapEntry(key: name, value: entries) in loaded.entries) {
+      register(entries.single);
+      _jsonNames.add(name);
+    }
+    _ambiguous
+      ..clear()
+      ..addAll(ambiguous);
+    _jsonGeneratedTimestamp = generatedAt;
+    _lastLoadedTimestamp = DateTime.now();
+    _lastLoadError = null;
+    if (_ambiguous.isNotEmpty) {
+      // ignore: avoid_print
+      print('Warning: riverpod_dependencies.json declares these provider '
+          'names more than once, so their dependencies are not shown: '
+          '${_ambiguousSummary()}. Give each provider a unique name.');
     }
   }
+
+  String _ambiguousSummary() => [
+        for (final MapEntry(key: name, value: files) in _ambiguous.entries)
+          '$name (${files.join(', ')})',
+      ].join('; ');
 
   StaticDependency _parseDependency(Map<String, dynamic> json) {
     final location = json['location'] as Map<String, dynamic>;

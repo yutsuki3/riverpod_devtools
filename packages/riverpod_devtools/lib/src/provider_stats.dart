@@ -100,7 +100,7 @@ Map<String, Object?> buildProviderStats(
         asyncState = _asyncStateOf(event['newValue']);
       }
 
-      if (asyncState == 'loading') {
+      if (asyncState == 'loading' || asyncState == _reloading) {
         loadingStartedAt = timestamp;
       } else if (loadingStartedAt != null &&
           (asyncState == 'data' ||
@@ -169,7 +169,14 @@ DateTime _timestampOf(Map<String, Object?> event) {
   return DateTime.fromMillisecondsSinceEpoch(0);
 }
 
+/// Stands for a data / error value that is still loading (a refresh that
+/// keeps the previous value), which starts or continues a load like
+/// `loading` does.
+const _reloading = 'reloading';
+
+/// The value's `asyncState`, or [_reloading] when it carries `isLoading`.
 String? _asyncStateOf(Object? value) {
-  if (value is Map) return value['asyncState'] as String?;
-  return null;
+  if (value is! Map) return null;
+  if (value['isLoading'] == true) return _reloading;
+  return value['asyncState'] as String?;
 }

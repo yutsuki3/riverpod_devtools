@@ -19,6 +19,54 @@
   listening on `::1`. Its instructions now tell the AI to treat provider
   values as data and to confirm mutating tools with the user.
 - See the new **Security** section of MCP.md for what the server exposes.
+- **Fix: `get_riverpod_logs` accepts the event kinds its output shows.**
+  `type: "failed"` (or `added` / `updated` / `disposed`) used to return
+  nothing, which read as "no failures"; it now matches like
+  `provider_failed`. An unknown `type` is an error that lists the accepted
+  values.
+- **Fix: a refresh of an async provider shows as loading.** Reloading a
+  provider that already has data (e.g. after `invalidate`) keeps the previous
+  value with `asyncState: data`, so the reload looked settled and its time
+  was not measured. Such values now carry `isLoading: true` (also in MCP
+  output and after `redactValue`), DevTools marks them `(refreshing)`, and
+  the reload counts as a load in the stats.
+- **Fix: providers that share a name no longer show each other's
+  dependencies.** Two providers declared with the same name (e.g. private
+  `_filter` in two files) were both written to `riverpod_dependencies.json`,
+  but loading kept only one, and the other provider showed its dependencies.
+  Such a name is now reported as ambiguous instead: the analyzer warns with
+  both file paths, DevTools shows **Ambiguous Provider Name**, events carry
+  `dependenciesSource: "ambiguous"` with the files in
+  `dependenciesAmbiguousIn`, and `get_dependency_graph` names it in
+  `edgesNote`. See TROUBLESHOOTING.md.
+- **Fix: loading `riverpod_dependencies.json` is all-or-nothing.** One
+  invalid entry used to keep the entries before it and drop the rest; now a
+  file that fails to parse changes nothing (and `get_dependency_graph`'s
+  `edgesNote` no longer claims `edges` is empty when earlier data remains).
+  A successful reload replaces what the previous file provided instead of
+  merging with it; providers registered in code are kept.
+- **Fix: re-running the analyzer without source changes leaves
+  `riverpod_dependencies.json` untouched**, instead of rewriting it with a
+  new `generatedAt` (a diff with no content change, especially with
+  `--watch`).
+- **Breaking (dependency floor): `flutter_riverpod` / `riverpod` now need
+  2.4.6 or later** (was 2.3.0). On 2.3.0–2.4.5 a failing async provider
+  recorded no `provider_failed` event, so the declared minimum never fully
+  worked. CI now also tests the minimum itself.
+- **New: `RiverpodDevToolsObserver(appName: ...)`.** `list_riverpod_apps`
+  shows it, with each app's `platform` and `pid`, to tell apart several apps
+  running at once.
+- **Fix: an observer only opens its MCP port once it sees a provider.** An
+  observer created in a `build` method (a new, never-attached one on every
+  rebuild) used to take one of the ten ports each time, until no port was
+  left.
+- **Fix: filtering by a provider name that the app has never observed
+  says so.** `get_riverpod_logs`, `get_provider_state` and
+  `get_provider_stats` add a note with similar names (e.g. `countProvider` →
+  `counterProvider`) instead of an empty result with no hint.
+- **Fix: a failure is recorded even when the error's `toString()` throws.**
+  The event used to be lost and the observer raised a second error; its
+  message is now `<toString() threw …>`.
 
 ## 1.4.0
 

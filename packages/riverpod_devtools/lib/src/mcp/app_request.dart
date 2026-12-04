@@ -93,6 +93,10 @@ Future<PingResult> pingApp(
       if (decoded is Map && decoded['riverpodDevtools'] == true) {
         return PingFound({
           'port': port,
+          // Absent from older apps.
+          if (decoded['appName'] != null) 'appName': decoded['appName'],
+          if (decoded['platform'] != null) 'platform': decoded['platform'],
+          if (decoded['pid'] != null) 'pid': decoded['pid'],
           'providerCount': decoded['providerCount'],
           'eventCount': decoded['eventCount'],
         });

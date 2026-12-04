@@ -5,6 +5,9 @@ import '../common/copy_button.dart';
 /// to parse (DependencySource.loadError). Unlike the "not set up" and "name
 /// mismatch" states, this one carries the actual failure reason from the
 /// observer, so the user sees *why* instead of just an empty graph.
+///
+/// [LoadErrorDropdown.ambiguous] reuses it for a provider name that the JSON
+/// declares more than once (DependencySource.ambiguous).
 class LoadErrorDropdown extends StatefulWidget {
   final ThemeData theme;
 
@@ -12,11 +15,33 @@ class LoadErrorDropdown extends StatefulWidget {
   /// observer sent the source without the message.
   final String? message;
 
+  final String title;
+  final String description;
+  final String fixLabel;
+
   const LoadErrorDropdown({
     super.key,
     required this.theme,
     required this.message,
+    this.title = 'Dependency Data Failed to Load',
+    this.description = 'riverpod_dependencies.json was found but could not '
+        'be parsed, so no dependency data is available.',
+    this.fixLabel = 'To fix this issue, regenerate the file and hot-restart:',
   });
+
+  /// For a name that more than one provider declares, in [files].
+  LoadErrorDropdown.ambiguous({
+    super.key,
+    required this.theme,
+    required String name,
+    required List<String>? files,
+  })  : message = files?.join('\n'),
+        title = 'Ambiguous Provider Name',
+        description = 'More than one provider is named "$name", and the app '
+            'cannot tell them apart at runtime, so neither one\'s '
+            'dependencies are shown. Declared in:',
+        fixLabel = 'Give each provider a unique name (rename it, or pass '
+            '`name:`), then re-run and hot-restart:';
 
   @override
   State<LoadErrorDropdown> createState() => _LoadErrorDropdownState();
@@ -64,7 +89,7 @@ class _LoadErrorDropdownState extends State<LoadErrorDropdown> {
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
-                      'Dependency Data Failed to Load',
+                      widget.title,
                       style: TextStyle(
                         fontSize: 7.5,
                         color: widget.theme.colorScheme.onSurfaceVariant
@@ -101,8 +126,7 @@ class _LoadErrorDropdownState extends State<LoadErrorDropdown> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'riverpod_dependencies.json was found but could not be '
-                    'parsed, so no dependency data is available.',
+                    widget.description,
                     style: TextStyle(
                       fontSize: 8,
                       color: widget.theme.colorScheme.onSurfaceVariant
@@ -140,7 +164,7 @@ class _LoadErrorDropdownState extends State<LoadErrorDropdown> {
                   ],
                   const SizedBox(height: 8),
                   Text(
-                    'To fix this issue, regenerate the file and hot-restart:',
+                    widget.fixLabel,
                     style: TextStyle(
                       fontSize: 8,
                       fontWeight: FontWeight.w600,

@@ -133,10 +133,14 @@ List<ProviderStats> computeProviderStats(
 
       String? asyncState;
       if (event.type == EventType.added || event.type == EventType.updated) {
-        asyncState = event.value?['asyncState'] as String?;
+        // A data / error value that is still loading (a refresh that keeps
+        // the previous value) starts or continues a load like `loading`.
+        asyncState = event.value?['isLoading'] == true
+            ? 'reloading'
+            : event.value?['asyncState'] as String?;
       }
 
-      if (asyncState == 'loading') {
+      if (asyncState == 'loading' || asyncState == 'reloading') {
         loadingStartedAt = event.timestamp;
       } else if (loadingStartedAt != null &&
           (asyncState == 'data' ||
