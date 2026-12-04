@@ -1,3 +1,10 @@
+## 1.4.1
+
+- **Fix: DevTools shows the real size of a large collection.** The event log
+  and the collapsed rows of the value tree counted only the elements that were
+  sent, so a list of 10,000 items read as `[100 items]`. MCP output was
+  already correct.
+
 ## 1.4.0
 
 **Re-run `dart run riverpod_devtools:analyze` after upgrading.** It now finds
