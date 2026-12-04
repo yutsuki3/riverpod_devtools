@@ -97,10 +97,10 @@ class ProviderEvent {
       return _safeToString(data['value']);
     } else if (data.containsKey('items')) {
       final items = data['items'] as List;
-      return '[${items.length} items]';
+      return '[${data['totalItems'] ?? items.length} items]';
     } else if (data.containsKey('entries')) {
       final entries = data['entries'] as List;
-      return '{${entries.length} entries}';
+      return '{${data['totalItems'] ?? entries.length} entries}';
     } else if (data.containsKey('string')) {
       return data['string'] as String;
     }
