@@ -13,12 +13,10 @@ topics:
   - mcp
 
 screenshots:
-  - description: 'State Inspector: provider list with family grouping, provider details with Invalidate/Refresh, and the live event log'
+  - description: 'State Inspector: provider list with failed / hot / slow badges and family grouping, provider details with Activity, dependencies and Copy for AI, and the event log with value changes'
     path: example/screenshot_inspector.png
-  - description: 'Interactive provider dependency graph with watch/read/listen edges, runtime status colors, and a legend'
+  - description: 'Dependency graph focused on a failing provider: watch/read edges to what it depends on, with its error in the details panel'
     path: example/screenshot_graph.png
-  - description: 'Performance Stats: per-provider update rate, async load time, and churn, flagging hot or slow providers'
-    path: example/screenshot_stats.png
 
 environment:
   sdk: ^3.7.0

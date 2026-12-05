@@ -13,7 +13,7 @@ class _Unset {
 }
 
 /// Which top-level view the extension shows.
-enum InspectorViewMode { inspector, graph, stats }
+enum InspectorViewMode { inspector, graph }
 
 class InspectorState {
   final Map<String, ProviderInfo> providers;
@@ -102,12 +102,19 @@ class InspectorNotifier extends ChangeNotifier {
   Map<String, int>? _eventDepthsCache;
 
   /// Cached alongside the timestamp it was computed at, since
-  /// [ProviderStats.recentUpdateCount] depends on "now" and not just the
-  /// event list — recomputed whenever the event list changes, which is
-  /// good enough to stay accurate as long as the provider stays active
-  /// (a provider that goes quiet keeps its last-known rate until the next
-  /// event anywhere triggers a recompute, rather than ticking down live).
+  /// [ProviderStats.recentUpdateCount] and the sparkline depend on "now" and
+  /// not just the event list, so besides recomputing whenever the event list
+  /// changes, [_statsAgeTimer] recomputes them every [_statsAgeTick] while
+  /// any provider still has updates inside [kSparklineWindow]. Without it a
+  /// provider that goes quiet would keep its last rate and its ⚡ badge until
+  /// the next event.
   List<ProviderStats>? _providerStatsCache;
+
+  /// Pending re-age of [_providerStatsCache]; null once every provider is
+  /// quiet, so an idle app costs nothing.
+  Timer? _statsAgeTimer;
+
+  static const Duration _statsAgeTick = Duration(seconds: 1);
 
   /// When [_providerStatsCache] was last actually invalidated, used to
   /// throttle recomputation — see the event-burst handling in [_setState].
@@ -238,6 +245,7 @@ class InspectorNotifier extends ChangeNotifier {
     _extensionSubscription?.cancel();
     _flashTimer?.cancel();
     _statsThrottleTimer?.cancel();
+    _statsAgeTimer?.cancel();
     super.dispose();
   }
 
@@ -612,11 +620,26 @@ class InspectorNotifier extends ChangeNotifier {
   }
 
   /// Per-provider activity/health stats (update frequency, async load
-  /// duration, dispose/re-create churn) for the Stats tab and the
-  /// provider-list warning badges. Recomputed only when the event list
-  /// changes — see [_providerStatsCache].
-  List<ProviderStats> get providerStats =>
-      _providerStatsCache ??= computeProviderStats(_state.events);
+  /// duration, dispose/re-create churn) for the Activity section and the
+  /// provider-list badges. Recomputed when the event list changes and, while
+  /// any provider was active in the last [kSparklineWindow], every second —
+  /// see [_providerStatsCache].
+  List<ProviderStats> get providerStats {
+    final cached = _providerStatsCache;
+    if (cached != null) return cached;
+    final stats = computeProviderStats(_state.events);
+    _providerStatsCache = stats;
+    if (_statsAgeTimer == null &&
+        stats.any((s) => s.updateBuckets.any((count) => count > 0))) {
+      _statsAgeTimer = Timer(_statsAgeTick, () {
+        _statsAgeTimer = null;
+        _providerStatsCache = null;
+        _lastStatsInvalidatedAt = DateTime.now();
+        notifyListeners();
+      });
+    }
+    return stats;
+  }
 
   /// Events for [providerName], newest first (empty when none).
   List<ProviderEvent> eventsFor(String providerName) =>

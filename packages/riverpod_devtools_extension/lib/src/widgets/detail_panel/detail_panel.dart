@@ -5,6 +5,8 @@ import '../../models/provider_info.dart';
 import '../../providers/inspector_notifier.dart';
 import '../common/error_details.dart';
 import '../common/value_view.dart';
+import '../../utils/provider_stats.dart';
+import 'activity_section.dart';
 import '../common/copy_button.dart';
 import '../common/copy_for_ai_button.dart';
 import '../../utils/provider_brief.dart';
@@ -261,10 +263,38 @@ class DetailPanel extends StatelessWidget {
 
           const SizedBox(height: 16),
 
+          // Activity: what the Stats tab used to show for this provider.
+          if (_statsFor(provider.name) case final stats?) ...[
+            _buildDetailSection(
+              theme: theme,
+              title: 'Activity',
+              child: ActivitySection(stats: stats),
+            ),
+            const SizedBox(height: 16),
+          ],
+
           // Dependencies Section
           _buildDetailSection(
             theme: theme,
             title: 'Dependencies',
+            // The graph view shows this panel beside the graph, where the
+            // button would only repeat what is on screen.
+            trailing: provider.dependenciesSource == DependencySource.static &&
+                    notifier.state.viewMode != InspectorViewMode.graph
+                ? _ShowInGraphButton(
+                    onPressed: () {
+                      // The graph focuses on the selection. selectOnly
+                      // toggles, so skip it when this is already the only
+                      // selected provider, or the graph opens unfocused.
+                      final selected = notifier.state.selectedProviderNames;
+                      if (selected.length != 1 ||
+                          !selected.contains(provider.name)) {
+                        notifier.selectOnly(provider.name);
+                      }
+                      notifier.setViewMode(InspectorViewMode.graph);
+                    },
+                  )
+                : null,
             betaBadge:
                 false, // No beta badge - static analysis is the only method
             child: provider.dependenciesSource == DependencySource.static
@@ -433,11 +463,20 @@ class DetailPanel extends StatelessWidget {
     );
   }
 
+  /// Activity stats for [name], or null before it has any.
+  ProviderStats? _statsFor(String name) {
+    for (final stats in notifier.providerStats) {
+      if (stats.providerName == name) return stats;
+    }
+    return null;
+  }
+
   Widget _buildDetailSection({
     required ThemeData theme,
     required String title,
     required Widget child,
     bool betaBadge = false,
+    Widget? trailing,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -486,6 +525,7 @@ class DetailPanel extends StatelessWidget {
                 ),
               ),
             ],
+            if (trailing != null) ...[const Spacer(), trailing],
           ],
         ),
         const SizedBox(height: 4),
@@ -731,5 +771,27 @@ class DetailPanel extends StatelessWidget {
     final minute = dateTime.minute.toString().padLeft(2, '0');
     final second = dateTime.second.toString().padLeft(2, '0');
     return '$year/$month/$day $hour:$minute:$second';
+  }
+}
+
+/// Opens the dependency graph focused on the selected provider.
+class _ShowInGraphButton extends StatelessWidget {
+  const _ShowInGraphButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton.icon(
+      onPressed: onPressed,
+      icon: const Icon(Icons.account_tree_outlined, size: 12),
+      label: const Text('Show in graph', style: TextStyle(fontSize: 10)),
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.compact,
+      ),
+    );
   }
 }

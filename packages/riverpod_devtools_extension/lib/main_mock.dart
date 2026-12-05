@@ -7,8 +7,14 @@
 // Query parameters:
 //   ?theme=light|dark   (default dark, like DevTools)
 //   ?select=<provider>  provider to pre-select in the detail panel
-//   ?view=graph|stats   open the dependency graph or stats view
+//   ?view=graph         open the dependency graph
 //   ?focus=<provider>   focus the graph on one provider's sub-graph
+//
+// searchResultsProvider keeps updating at ~12/s so its ⚡ (hot) badge and
+// Activity rate stay visible; the inspector re-ages stats every second, so
+// a fixed burst would cool down within seconds of loading.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:riverpod_devtools_extension/src/models/event_type.dart';
 import 'package:riverpod_devtools_extension/src/models/provider_event.dart';
@@ -31,6 +37,9 @@ class _MockApp extends StatefulWidget {
 class _MockAppState extends State<_MockApp> {
   late final InspectorNotifier _notifier;
 
+  /// Keeps searchResultsProvider hot; see the file comment.
+  Timer? _hotTicker;
+
   /// When `?compare=open`, the value-diff pair to auto-open on first frame.
   (ProviderEvent, ProviderEvent)? _autoOpenDiff;
 
@@ -43,6 +52,7 @@ class _MockAppState extends State<_MockApp> {
 
   @override
   void dispose() {
+    _hotTicker?.cancel();
     _notifier.dispose();
     super.dispose();
   }
@@ -52,6 +62,25 @@ class _MockAppState extends State<_MockApp> {
 
     final now = DateTime.now();
     DateTime at(int secondsAgo) => now.subtract(Duration(seconds: secondsAgo));
+
+    // searchResultsProvider: the hot provider (see the file comment).
+    ProviderInfo hotInfo(int value) => ProviderInfo(
+          id: '8',
+          name: 'searchResultsProvider',
+          value: intValue(value),
+          status: ProviderStatus.active,
+          dependenciesSource: DependencySource.static,
+          dependenciesLoadedAt: at(63),
+        );
+    ProviderEvent hotUpdate(int value, DateTime timestamp) => ProviderEvent(
+          type: EventType.updated,
+          providerId: '8',
+          providerName: 'searchResultsProvider',
+          previousValue: intValue(value - 1),
+          value: intValue(value),
+          timestamp: timestamp,
+          seq: 1000 + value,
+        );
 
     const error = {
       'type': 'HttpException',
@@ -211,7 +240,7 @@ class _MockAppState extends State<_MockApp> {
           'value': <String, dynamic>{},
         },
         // Close to the provider_failed event's at(2) below, so the
-        // loading->failed pairing in the Stats tab shows a plausible ~1s
+        // loading->failed pairing in the Activity section shows a plausible ~1s
         // duration instead of the full time since the provider was added.
         timestamp: at(3),
         seq: 3,
@@ -233,19 +262,12 @@ class _MockAppState extends State<_MockApp> {
         seq: 1,
       ),
 
-      // --- Stats-tab scenarios (#56) ---
+      // --- Activity scenarios (#56) ---
       // A provider updating well past the high-frequency threshold
       // (>10/sec sustained over the last 10s, i.e. >100 updates in 10s).
+      // Newest first, counting up to 120; _hotTicker continues from there.
       for (var i = 0; i < 120; i++)
-        ProviderEvent(
-          type: EventType.updated,
-          providerId: '8',
-          providerName: 'searchResultsProvider',
-          previousValue: intValue(i),
-          value: intValue(i + 1),
-          timestamp: now.subtract(Duration(milliseconds: i * 80)),
-          seq: 1000 + i,
-        ),
+        hotUpdate(120 - i, now.subtract(Duration(milliseconds: i * 80))),
       // A slow async load (loading -> data over the 2s threshold).
       ProviderEvent(
         type: EventType.updated,
@@ -539,14 +561,7 @@ class _MockAppState extends State<_MockApp> {
           dep('counterProvider', 'listen'),
         ],
       ),
-      'searchResultsProvider': ProviderInfo(
-        id: '8',
-        name: 'searchResultsProvider',
-        value: intValue(120),
-        status: ProviderStatus.active,
-        dependenciesSource: DependencySource.static,
-        dependenciesLoadedAt: at(63),
-      ),
+      'searchResultsProvider': hotInfo(120),
       'weatherProvider': ProviderInfo(
         id: '9',
         name: 'weatherProvider',
@@ -685,6 +700,28 @@ class _MockAppState extends State<_MockApp> {
           int.tryParse(Uri.base.queryParameters['omitted'] ?? '') ?? 0,
     );
 
+    var hotValue = 120;
+    _hotTicker = Timer.periodic(const Duration(milliseconds: 80), (_) {
+      hotValue++;
+      final state = _notifier.state;
+      var kept = 0;
+      // ignore: invalid_use_of_visible_for_testing_member
+      _notifier.debugSeed(
+        providers: {
+          ...state.providers,
+          'searchResultsProvider': hotInfo(hotValue),
+        },
+        events: [
+          hotUpdate(hotValue, DateTime.now()),
+          // Keep the log bounded: the newest 150 updates of this provider.
+          for (final event in state.events)
+            if (event.providerName != 'searchResultsProvider' || ++kept < 150)
+              event,
+        ],
+        omittedEventCount: state.omittedEventCount,
+      );
+    });
+
     final select = Uri.base.queryParameters['select'];
     if (select != null && providers.containsKey(select)) {
       _notifier.selectProvider(select);
@@ -692,8 +729,6 @@ class _MockAppState extends State<_MockApp> {
     switch (Uri.base.queryParameters['view']) {
       case 'graph':
         _notifier.setViewMode(InspectorViewMode.graph);
-      case 'stats':
-        _notifier.setViewMode(InspectorViewMode.stats);
     }
     // Graph focus is derived from the selection, so `?focus=` just selects
     // the provider (which focuses its sub-graph in the graph view).

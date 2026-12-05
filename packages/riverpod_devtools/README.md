@@ -13,7 +13,7 @@ A [DevTools](https://flutter.dev/devtools) extension for [Riverpod](https://rive
 - **Provider Graph**: Interactive dependency graph — `watch`/`read`/`listen` edges, dependency-cycle highlighting, and click-to-focus with pan/zoom — built from precise static analysis.
 - **State Inspector**: View the current state of your providers with type labels and optimized display, and invalidate/refresh them from the panel. Navigate the list from the keyboard (`↑`/`↓` move, `/` search, `Esc` clear). Open DevTools at any time: it loads what already exists, and starts over on hot restart.
 - **Copy for AI**: One click copies a provider's status, value, error, dependencies and recent events as a short Markdown brief to paste into an AI chat.
-- **Performance Stats**: Per-provider update rate (with sparkline), async load duration, and dispose→re-create churn, with warning badges for hot or slow providers.
+- **Activity**: A provider's update rate (with sparkline), async load duration, and dispose→re-create churn, shown in its detail panel. Hot and slow providers are badged in the list.
 - **Event Log**: Track provider lifecycle events with hierarchical grouping, sub-events, and value diffs. A recompute that keeps the provider alive is marked `RESET`, not `DISPOSED`.
 - **Static Dependency Analysis**: Accurate provider dependency detection using CLI-based code analysis.
 - **Light & Dark themes**: Seamlessly switch between light and dark modes.
@@ -23,10 +23,6 @@ A [DevTools](https://flutter.dev/devtools) extension for [Riverpod](https://rive
 **Dependency Graph** — an interactive graph of `watch`/`read`/`listen` edges with runtime status colors, cycle highlighting, and click-to-focus:
 
 <img src="https://raw.githubusercontent.com/yutsuki3/riverpod_devtools/main/packages/riverpod_devtools/example/screenshot_graph.png" width="100%" alt="Riverpod DevTools dependency graph" />
-
-**Performance Stats** — per-provider update rate, async load time, and dispose→re-create churn, with hot/slow providers flagged:
-
-<img src="https://raw.githubusercontent.com/yutsuki3/riverpod_devtools/main/packages/riverpod_devtools/example/screenshot_stats.png" width="100%" alt="Riverpod DevTools Performance Stats" />
 
 ## 🤖 riverpod_devtools meets MCP
 
