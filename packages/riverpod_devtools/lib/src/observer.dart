@@ -923,9 +923,13 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
       _postDisposed(data, isStateReset: isCommandReset);
       return;
     }
-    _pendingDisposals.add(
-      (data: data, key: null, isAlive: () => element.mounted == true),
-    );
+    _pendingDisposals.add((
+      data: data,
+      key: null,
+      // ignore: avoid_dynamic_calls
+      isAlive: () =>
+          element.mounted == true || _stillHeld(container, provider, element),
+    ));
     // pump() completes once Riverpod has run its scheduled rebuilds. Riverpod
     // schedules this one only after the observers return, hence the microtask.
     scheduleMicrotask(() {
@@ -1010,6 +1014,24 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
   /// Cache of Riverpod 2.x elements per container: an element survives
   /// recomputes, so the container is searched once per instance.
   final Expando<Object> _elements = Expando<Object>();
+
+  /// Riverpod 2.x: whether [container] still holds [element] for [provider].
+  /// An invalidated provider that nothing listens to is not mounted, yet it
+  /// stays in its container until it is read again and rebuilds; only a real
+  /// removal takes it out. A disposed container keeps its elements but
+  /// refuses reads, which tells the two apart.
+  bool _stillHeld(dynamic container, dynamic provider, dynamic element) {
+    try {
+      // ignore: avoid_dynamic_calls
+      if (container.exists(provider) != true) return false;
+      // Only reached while the element exists, so this returns it without
+      // creating or rebuilding anything.
+      // ignore: avoid_dynamic_calls
+      return identical(container.readProviderElement(provider), element);
+    } catch (_) {
+      return false;
+    }
+  }
 
   dynamic _findElement(dynamic container, dynamic provider) {
     if (container == null) return null;

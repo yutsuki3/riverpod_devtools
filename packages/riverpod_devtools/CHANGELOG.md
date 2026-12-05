@@ -6,6 +6,10 @@
   frozen at an old value), and commands by name (Invalidate, Refresh,
   `set_provider_value`) answered that it was unknown. Only disposed providers
   are forgotten now.
+- **Fix (Riverpod 2.x): a provider nothing listens to stays listed when a
+  dependency changes.** Riverpod keeps it until it is read again, but it was
+  reported as disposed and dropped from DevTools and `get_provider_state`. It
+  now shows as a state reset, like any other recompute.
 
 ## 1.4.1
 

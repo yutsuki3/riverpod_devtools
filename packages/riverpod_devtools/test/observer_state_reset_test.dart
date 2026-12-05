@@ -57,6 +57,30 @@ void main() {
         reason: 'seq stays in post order, without holes');
   });
 
+  testWidgets('a dependency change to a provider nothing listens to keeps '
+      'it alive', (tester) async {
+    addTearDown(container.dispose);
+    final counter =
+        NotifierProvider<CounterNotifier, int>(CounterNotifier.new);
+    final doubled =
+        Provider<int>((ref) => ref.watch(counter) * 2, name: 'doubled');
+    container.read(doubled);
+    await tester.pump(const Duration(milliseconds: 50));
+    if (observer.cannotDetectRecomputeForTesting) {
+      markTestSkipped('Riverpod 3.0-3.2 has no didUnmountProvider');
+      return;
+    }
+
+    // Riverpod disposes `doubled`'s state but keeps it until the next read.
+    container.read(counter.notifier).set(2);
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(snapshotNames(), contains('doubled'));
+    expect(disposals('doubled').map((e) => e['stateReset']),
+        everyElement(isTrue));
+    expect(container.read(doubled), 4);
+  });
+
   testWidgets('an autoDispose removal is still a disposal', (tester) async {
     addTearDown(container.dispose);
     final auto = Provider.autoDispose<int>((ref) => 1, name: 'auto');
