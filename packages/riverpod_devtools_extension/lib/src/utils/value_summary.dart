@@ -35,11 +35,11 @@ String summarizeValue(Map<String, dynamic> data) {
 
 /// What a serialized AsyncValue holds, or null when [data] is not one.
 ///
-/// The serializer parses an AsyncValue's toString(), so its `value` is the
-/// parsed fields: `{value: …}` for data (with `isLoading` while it
-/// refreshes), `{error: …, stackTrace: …}` for an error, `{}` for loading.
-/// `has` is false when there is nothing to show (loading). An error's
-/// content is its message: the parsed stack trace is not readable.
+/// The serializer sends an AsyncValue's fields as its `value`: `{value: …}`
+/// for data (with `isLoading` while it refreshes), `{error: …, stackTrace:
+/// …}` for an error, `{}` for loading. `has` is false when there is nothing
+/// to show (loading). An error's content is its message; the stack trace is
+/// left out of the one-line text.
 ({bool has, Object? content})? asyncContent(Map<String, dynamic> data) {
   // A serializer wrapper always has a type; app data that merely has an
   // `asyncState` key is not an AsyncValue.

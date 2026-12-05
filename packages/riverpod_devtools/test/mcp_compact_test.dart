@@ -29,8 +29,44 @@ void main() {
       expect(compactValue(serializeValue(null)), isNull);
     });
 
-    test('collapses a small list to its toString', () {
-      expect(compactValue(serializeValue([1, 2, 3])), '[1, 2, 3]');
+    test('a small list is JSON with typed elements', () {
+      expect(compactValue(serializeValue([1, 2, 3])), [1, 2, 3]);
+      expect(compactValue(serializeValue(['1', true, null])), ['1', true, null]);
+      expect(compactValue(serializeValue(<int>{4, 5})), [4, 5]);
+      expect(compactValue(serializeValue(<int>[])), <Object?>[]);
+    });
+
+    test('a list of classes has the same shape as one class', () {
+      expect(compactValue(serializeValue([_Todo(1, 'a'), _Todo(2, 'b')])), [
+        {'id': 1, 'title': 'a'},
+        {'id': 2, 'title': 'b'},
+      ]);
+      expect(compactValue(serializeValue(_Todo(1, 'a'))),
+          {'id': 1, 'title': 'a'});
+    });
+
+    test('a small map is a JSON object keyed by the key text', () {
+      expect(compactValue(serializeValue({'a': 1, 2: [true]})), {
+        'a': 1,
+        '2': [true],
+      });
+    });
+
+    test('keys with the same text keep the toString form', () {
+      expect(compactValue(serializeValue({1: 'int', '1': 'string'})),
+          '{1: int, 1: string}');
+    });
+
+    test('a collection too long as JSON falls back to toString, then a count',
+        () {
+      // Long as JSON (every string quoted), short enough as toString.
+      final medium = List.filled(55, 'x');
+      final compact = compactValue(serializeValue(medium));
+      expect(compact, isA<String>());
+      expect(compact as String, startsWith('[x, x'));
+
+      final long = List.generate(40, (i) => _Todo(i, 'title $i'));
+      expect(compactValue(serializeValue(long)), 'List<_Todo>(40 items)');
     });
 
     test('summarizes a large collection instead of inlining it', () {
@@ -86,6 +122,17 @@ void main() {
       expect(compact['error'], 'Bad state: boom');
       expect(compact.containsKey('stackTrace'), isFalse);
       expect(jsonEncode(compact), isNot(contains('mcp_compact_test')));
+    });
+
+    test('an AsyncError message with a comma reaches the AI whole', () {
+      expect(
+        compactValue(serializeValue(
+          AsyncError<int>(StateError('a, b'), StackTrace.current),
+        )),
+        {'asyncState': 'error', 'error': 'Bad state: a, b'},
+      );
+      expect(compactValue(serializeValue(const AsyncData<String>('42'))),
+          {'asyncState': 'data', 'value': '42'});
     });
 
     test('an async value whose toString was not parsed keeps it as value',
@@ -335,6 +382,65 @@ void main() {
       expect(entry['instanceId'], 'p1');
       expect(entry['status'], 'failed');
       expect(entry['error'], {'type': 'E', 'message': 'boom'});
+    });
+
+    test('with the app clock, says how long ago it was updated', () {
+      final entry = compactStateEntry(
+        {'provider': 'a', 'status': 'active', 'lastUpdated': 1000},
+        now: 13500,
+      );
+      expect(entry['lastUpdated'], 1000);
+      expect(entry['ago'], '12s');
+      expect(
+        compactState([
+          {'provider': 'a', 'status': 'active', 'lastUpdated': 1000},
+          {'provider': 'b', 'status': 'active'},
+        ], now: 61000).map((e) => e['ago']),
+        ['1m', null],
+      );
+      expect(
+        compactStateEntry({'provider': 'a', 'lastUpdated': 1000}),
+        isNot(contains('ago')),
+      );
+    });
+  });
+
+  group('formatAge', () {
+    test('is one rounded-down unit', () {
+      expect(formatAge(0), '0s');
+      expect(formatAge(999), '0s');
+      expect(formatAge(59999), '59s');
+      expect(formatAge(60000), '1m');
+      expect(formatAge(3599999), '59m');
+      expect(formatAge(3600000), '1h');
+      expect(formatAge(86400000 * 3), '3d');
+    });
+
+    test('a negative age (clocks that disagree) is 0s', () {
+      expect(formatAge(-5000), '0s');
+    });
+  });
+
+  group('logsTimeNote', () {
+    test('gives the app clock and how long ago the events were', () {
+      final note = logsTimeNote([
+        {'seq': 1, 'ts': 1000},
+        {'seq': 2, 'ts': 250000},
+      ], 253000);
+      expect(note, contains('Now: 253000'));
+      expect(note, contains('"since" and "until"'));
+      expect(note, contains('from 4m ago to 3s ago'));
+    });
+
+    test('one event, raw events, and nothing to anchor', () {
+      expect(
+        logsTimeNote([{'ts': 1500}, {'ts': 1900}], 6000),
+        contains('these events were all 4s ago'),
+      );
+      expect(logsTimeNote([{'ts': 1000}], 6000), contains('5s ago'));
+      expect(logsTimeNote([{'timestamp': 1000}], 6000), contains('5s ago'));
+      expect(logsTimeNote([], 6000), isNull);
+      expect(logsTimeNote([{'seq': 1}], 6000), isNull);
     });
   });
 
@@ -627,4 +733,14 @@ void gapNoteTests() {
       expect(note, contains('seq 10'));
     });
   });
+}
+
+class _Todo {
+  _Todo(this.id, this.title);
+
+  final int id;
+  final String title;
+
+  @override
+  String toString() => 'Todo(id: $id, title: $title)';
 }

@@ -3,12 +3,26 @@
 - **MCP values keep their type and lose the nesting.** In the compact views
   (the default), numbers and booleans are now JSON numbers and booleans
   (`4`, `true`) instead of strings (`"4"`, `"true"`), so an AI can tell them
-  from string values. An `AsyncValue` is one flat object:
-  `{"asyncState": "data", "value": 23}` instead of
+  from string values. A small list, set or map is JSON as well, so a list
+  of `Todo`s reads `[{"id": 1, "done": false}, …]` like a single `Todo`
+  does, not `"[Todo(id: 1, done: false), …]"`. An `AsyncValue` is one flat
+  object: `{"asyncState": "data", "value": 23}` instead of
   `{"asyncState": "data", "value": {"value": 23}}`, `{"asyncState": "loading"}`
   without an empty `value`, and `{"asyncState": "error", "error": "…"}`
   without the stack trace (`view: "full"` still has it). The DevTools UI and
   `view: "full"` are unchanged.
+- **MCP results say how long ago things happened.** `get_provider_state`
+  entries carry `ago` (e.g. `"ago": "12s"`) next to `lastUpdated`, and
+  `get_riverpod_logs` adds a note with the app's current time and how long
+  ago the oldest and newest events were. Times are measured on the app's
+  clock (sent as an `x-riverpod-now` header), so a device whose clock
+  differs from the computer's is still right. `ts` and `lastUpdated` stay
+  epoch ms, which `since` / `until` take.
+- **Fix: an `AsyncValue` error message is no longer cut at its first
+  comma.** `AsyncError(StateError('a, b'))` showed as `Bad state: a` in
+  DevTools and to the AI. Its fields are now read from the object instead
+  of parsed from its `toString()`, which also keeps a `String` value that
+  looks like a number (`AsyncData('42')`) a string.
 
 ## 1.5.1
 

@@ -97,6 +97,10 @@ Map<String, Object?> serializeValue(
       // toJson() doesn't exist or failed
     }
 
+    // Riverpod's AsyncValue, by type: a class whose toString() merely starts
+    // with "AsyncData" is not one (#143).
+    if (value is AsyncValue) return _serializeAsyncValue(value, maxStringChars);
+
     // A large collection is summarized from its items below; building its
     // full toString() only to cut it would cost O(size) per event.
     final int? collectionSize = switch (value) {
@@ -153,18 +157,6 @@ Map<String, Object?> serializeValue(
       return result;
     }
 
-    // Riverpod's AsyncValue, by type: a class whose toString() merely starts
-    // with "AsyncData" is not one (#143).
-    final String? asyncState = switch (value) {
-      AsyncData() => 'data',
-      AsyncLoading() => 'loading',
-      AsyncError() => 'error',
-      _ => null,
-    };
-    // A data / error state that is being refreshed (it keeps the previous
-    // value while it loads) is still loading (#171).
-    final reloading = isReloadingAsyncValue(value);
-
     // Try to parse the toString() representation for custom classes. Skip the
     // (character-by-character) parse when the string was truncated: parsing a
     // cut-off "ClassName(...)" would produce misleading structure.
@@ -174,18 +166,11 @@ Map<String, Object?> serializeValue(
         return {
           'type': value.runtimeType.toString(),
           'value': parsed,
-          if (asyncState != null) 'asyncState': asyncState,
-          if (reloading) 'isLoading': true,
           // Text outside "Name(...)" or a part without "key:" was dropped.
           if (_parseDropsText(rawString)) 'lossy': true,
         };
       }
     }
-
-    if (asyncState != null) {
-      result['asyncState'] = asyncState;
-    }
-    if (reloading) result['isLoading'] = true;
 
     return result;
   } finally {
@@ -200,6 +185,86 @@ Map<String, Object?> serializeValue(
 /// next to `asyncState`. An [AsyncLoading] is `asyncState: loading` already.
 bool isReloadingAsyncValue(Object? value) =>
     value is AsyncValue && value is! AsyncLoading && value.isLoading;
+
+/// An [AsyncValue], read from the object rather than parsed from its
+/// toString(), in the shape the UI and MCP decode: `asyncState`, `isLoading:
+/// true` while a data / error state refreshes (#171), and `value` holding
+/// `{value: …}` when it has one, `{error: …, stackTrace: …}` when it has an
+/// error (both when an error kept the previous value), `{}` while loading.
+///
+/// Parsing the toString() cut an error message at its first comma and turned
+/// a String value that looks like a number into one; reading the fields
+/// keeps both whole. The error and stack trace are their toString(), and the
+/// value is parsed like any other toString() (a String is kept as is).
+Map<String, Object?> _serializeAsyncValue(
+  AsyncValue<Object?> value,
+  int maxStringChars,
+) {
+  var lossy = false;
+  String text(Object? object) {
+    String string;
+    try {
+      string = '$object';
+    } catch (error) {
+      lossy = true;
+      return '<toString() threw ${error.runtimeType}>';
+    }
+    if (string.length <= maxStringChars) return string;
+    lossy = true;
+    return '${string.substring(0, maxStringChars)}…';
+  }
+
+  Object? content(Object? data) {
+    if (data == null || data is bool) return data;
+    if (data is num) return data.isFinite ? data : '$data';
+    if (data is String) return text(data);
+    final wasLossy = lossy;
+    final string = text(data);
+    // A cut or failed toString() is kept as text: parsing it would invent
+    // structure.
+    if (lossy && !wasLossy) return string;
+    final parsed = _parseValue(string);
+    if (parsed is Map && _parseDropsText(string)) lossy = true;
+    return parsed;
+  }
+
+  final reloading = isReloadingAsyncValue(value);
+  final progress = value.isLoading ? _progressOf(value) : null;
+  final fields = <String, Object?>{
+    if (reloading) 'isLoading': true,
+    if (progress != null) 'progress': progress,
+    // `value` only when there is one: Riverpod 2.x throws reading it from an
+    // error without a previous value.
+    if (value.hasValue) 'value': content(value.value),
+    if (value.error != null) ...{
+      'error': text(value.error),
+      'stackTrace': text(value.stackTrace),
+    },
+  };
+  return {
+    'type': value.runtimeType.toString(),
+    'value': fields,
+    'asyncState': switch (value) {
+      AsyncData() => 'data',
+      AsyncError() => 'error',
+      _ => 'loading',
+    },
+    if (reloading) 'isLoading': true,
+    if (lossy) 'lossy': true,
+  };
+}
+
+/// An [AsyncValue]'s loading `progress` (Riverpod 3 only; 2.x has none), or
+/// null.
+num? _progressOf(AsyncValue<Object?> value) {
+  try {
+    // ignore: avoid_dynamic_calls
+    final progress = (value as dynamic).progress;
+    return progress is num && progress.isFinite ? progress : null;
+  } catch (_) {
+    return null;
+  }
+}
 
 /// Serializes the first [maxItems] elements of [iterable] into `result['items']`
 /// and flags truncation when the collection is larger.
