@@ -1,3 +1,14 @@
+## Unreleased
+
+- **MCP results fit an AI client's limit, however large the app.**
+  `get_riverpod_logs`, `get_provider_state` and `get_provider_stats` now keep
+  their result to about 40,000 characters in every view. An app with
+  thousands of providers returned hundreds of thousands, more than Claude
+  Code accepts (25k tokens by default). The most useful entries are kept
+  (newest events; failed, then recently updated providers; the most
+  interesting stats), and a `Note:` says how many were left out, which ones
+  (families grouped, e.g. `itemProvider ×2950`) and how to read them.
+
 ## 1.4.1
 
 - **Fix: the DevTools extension ships with all of its files again.** The

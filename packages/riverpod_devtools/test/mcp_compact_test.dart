@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:riverpod_devtools/src/mcp/compact.dart';
@@ -471,6 +473,85 @@ void gapNoteTests() {
 
     test('warns a sinceSeq poller not to advance past them', () {
       expect(logsSizeNote(3, 5000, 10), contains('"sinceSeq"'));
+    });
+  });
+
+  group('output budget', () {
+    Map<String, Object?> state(String name, {int updated = 0, String? status}) =>
+        {
+          'provider': name,
+          'status': status ?? 'active',
+          'value': 'x' * 50,
+          'lastUpdated': updated,
+        };
+
+    test('fitWithinBudget keeps everything that fits', () {
+      final fit = fitWithinBudget([1, 2, 3], budget: 100);
+      expect(fit.kept, [1, 2, 3]);
+      expect(fit.omitted, isEmpty);
+    });
+
+    test('fitWithinBudget keeps the first in order even when too large', () {
+      final fit = fitWithinBudget(['x' * 50, 'y'], budget: 10, order: [0, 1]);
+      expect(fit.kept, ['x' * 50]);
+      expect(fit.omitted, ['y']);
+    });
+
+    test('budgetState keeps failed, then recent, in name order', () {
+      final entries = [
+        for (var i = 0; i < 100; i++) state('item($i)', updated: i),
+        state('auth', status: 'failed'),
+      ];
+      final fit = budgetState(entries, budget: 1000);
+      final names = [for (final e in fit.entries) (e! as Map)['provider']];
+      expect(names, contains('auth'));
+      expect(names, contains('item(99)'), reason: 'most recent kept');
+      expect(names, isNot(contains('item(0)')), reason: 'oldest left out');
+      expect(jsonEncode(fit.entries).length, lessThanOrEqualTo(1000));
+      final kept = [for (final e in entries) if (names.contains(e['provider'])) e['provider']];
+      expect(names, kept, reason: 'original order is kept');
+      expect(fit.note, contains('of 101 provider(s)'));
+      expect(fit.note, contains('item ×'), reason: 'families are grouped');
+      expect(fit.note, contains('"provider"'));
+    });
+
+    test('budgetState is a no-op on a small app', () {
+      final entries = [state('a'), state('b')];
+      final fit = budgetState(entries);
+      expect(fit.entries, entries);
+      expect(fit.note, isNull);
+    });
+
+    test('budgetEvents keeps the newest and reports the oldest kept ts', () {
+      final events = [
+        for (var i = 0; i < 100; i++)
+          {'seq': i, 'type': 'updated', 'provider': 'p', 'ts': 1000 + i},
+      ];
+      final fit = budgetEvents(events, budget: 1000);
+      expect((fit.events.last! as Map)['seq'], 99);
+      expect(fit.omitted, 100 - fit.events.length);
+      expect(fit.omitted, greaterThan(0));
+      expect(fit.oldestTs, (fit.events.first! as Map)['ts']);
+      expect(logsSizeNote(fit.omitted, fit.oldestTs, null),
+          contains('"until": ${fit.oldestTs}'));
+    });
+
+    test('budgetStats and budgetSummary keep the head of the list', () {
+      final providers = [
+        for (var i = 0; i < 100; i++) {'provider': 'p$i', 'updates': i},
+      ];
+      final stats = budgetStats({'providers': providers}, budget: 500);
+      final kept = stats.stats['providers']! as List;
+      expect((kept.first as Map)['provider'], 'p0');
+      expect(kept.length, lessThan(100));
+      expect(stats.note, contains('of 100 provider(s)'));
+
+      final summary = budgetSummary(
+          {'eventCount': 5, 'providerCount': 100, 'providers': providers},
+          budget: 500);
+      expect(summary.summary['eventCount'], 5);
+      expect((summary.summary['providers']! as List).length, lessThan(100));
+      expect(summary.note, isNotNull);
     });
   });
 

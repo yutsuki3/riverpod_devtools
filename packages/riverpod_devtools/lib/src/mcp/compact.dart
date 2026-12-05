@@ -449,7 +449,7 @@ String? logsSizeNote(int? omitted, int? oldestReturnedTs, int? sinceSeq) {
       ? ''
       : ' Advancing "sinceSeq" past this result skips them.';
   return 'Note: $omitted older event(s) were left out to keep the response '
-      'small (large values), so only the newest are shown. To read them, '
+      'small, so only the newest are shown. To read them, '
       '$older.$poll';
 }
 
@@ -514,3 +514,158 @@ String unknownProviderNote(String provider, List<String> suggestions) =>
     '${suggestions.isEmpty ? '' : ' Did you mean: ${suggestions.join(', ')}?'}'
     ' get_provider_state without "provider" lists every name; a provider '
     'that was never created does not appear until it is.';
+
+/// Upper bound on the main JSON block of a list-shaped MCP tool result
+/// (about 10k tokens). AI clients cap a tool result (Claude Code at 25k
+/// tokens by default) and an app with thousands of providers produced
+/// hundreds of thousands of characters, so the result was cut or refused.
+const int maxToolOutputChars = 40000;
+
+/// The items of [items] kept within [budget] encoded characters, and how
+/// many were left out. Items are taken in [order] (indices into [items],
+/// most important first; default: as given) and returned in their original
+/// order. The first item in [order] is always kept, so a narrow query for one
+/// large value still answers.
+({List<T> kept, List<T> omitted}) fitWithinBudget<T>(
+  List<T> items, {
+  int budget = maxToolOutputChars,
+  Iterable<int>? order,
+}) {
+  final keep = <int>{};
+  var size = 2; // the enclosing brackets
+  for (final i in order ?? Iterable<int>.generate(items.length)) {
+    final length = jsonEncode(items[i], toEncodable: (o) => o.toString())
+            .length +
+        1;
+    if (size + length > budget && keep.isNotEmpty) break;
+    size += length;
+    keep.add(i);
+  }
+  return (
+    kept: [for (var i = 0; i < items.length; i++) if (keep.contains(i)) items[i]],
+    omitted: [
+      for (var i = 0; i < items.length; i++)
+        if (!keep.contains(i)) items[i],
+    ],
+  );
+}
+
+/// `get_provider_state` entries (raw or compact) within [budget]: failed
+/// providers first, then the most recently updated. The kept entries stay in
+/// their original (name) order. The note is null when nothing was left out.
+({List<Object?> entries, String? note}) budgetState(
+  List<Object?> entries, {
+  int budget = maxToolOutputChars,
+}) {
+  int rank(Object? e) => e is Map && e['status'] == 'failed' ? 0 : 1;
+  int updated(Object? e) =>
+      e is Map && e['lastUpdated'] is int ? e['lastUpdated'] as int : 0;
+  final order = List<int>.generate(entries.length, (i) => i)
+    ..sort((a, b) {
+      final byRank = rank(entries[a]).compareTo(rank(entries[b]));
+      if (byRank != 0) return byRank;
+      return updated(entries[b]).compareTo(updated(entries[a]));
+    });
+  final fit = fitWithinBudget(entries, budget: budget, order: order);
+  return (
+    entries: fit.kept,
+    note: _budgetNote(
+      fit.omitted,
+      total: entries.length,
+      what: 'provider(s)',
+      kept: 'failed ones first, then the most recently updated',
+      narrow: 'pass "provider" (a name such as "itemProvider(3)" or an '
+          'instanceId)',
+    ),
+  );
+}
+
+/// `get_provider_stats` (compact or full) within [budget], keeping the
+/// head of its `providers` list (compact orders it most interesting first).
+({Map<String, Object?> stats, String? note}) budgetStats(
+  Map<Object?, Object?> stats, {
+  int budget = maxToolOutputChars,
+}) {
+  final providers = stats['providers'];
+  if (providers is! List) return (stats: stats.cast(), note: null);
+  final fit = fitWithinBudget(providers, budget: budget);
+  return (
+    stats: {...stats.cast<String, Object?>(), 'providers': fit.kept},
+    note: _budgetNote(
+      fit.omitted,
+      total: providers.length,
+      what: 'provider(s)',
+      kept: 'flagged and busiest first',
+      narrow: 'pass "provider" (a name or an instanceId)',
+    ),
+  );
+}
+
+/// A `get_riverpod_logs` summary within [budget], keeping the providers
+/// with the most events (the summary's own order).
+({Map<String, Object?> summary, String? note}) budgetSummary(
+  Map<Object?, Object?> summary, {
+  int budget = maxToolOutputChars,
+}) {
+  final providers = summary['providers'];
+  if (providers is! List) return (summary: summary.cast(), note: null);
+  final fit = fitWithinBudget(providers, budget: budget);
+  return (
+    summary: {...summary.cast<String, Object?>(), 'providers': fit.kept},
+    note: _budgetNote(
+      fit.omitted,
+      total: providers.length,
+      what: 'provider(s)',
+      kept: 'those with the most events first',
+      narrow: 'narrow the log with "provider" or "type"',
+    ),
+  );
+}
+
+/// `get_riverpod_logs` events (oldest first, compact or full) within
+/// [budget], keeping the newest. Returns how many older events were left out
+/// and the timestamp of the oldest kept one, for [logsSizeNote].
+({List<Object?> events, int omitted, int? oldestTs}) budgetEvents(
+  List<Object?> events, {
+  int budget = maxToolOutputChars,
+}) {
+  final fit = fitWithinBudget(
+    events,
+    budget: budget,
+    order: Iterable<int>.generate(events.length, (i) => events.length - 1 - i),
+  );
+  final first = fit.kept.isEmpty ? null : fit.kept.first;
+  final ts = first is Map ? first['ts'] ?? first['timestamp'] : null;
+  return (
+    events: fit.kept,
+    omitted: fit.omitted.length,
+    oldestTs: ts is int ? ts : null,
+  );
+}
+
+/// Says how many entries a budgeted result left out, which ones by name
+/// (families grouped), and how to read them.
+String? _budgetNote(
+  List<Object?> omitted, {
+  required int total,
+  required String what,
+  required String kept,
+  required String narrow,
+}) {
+  if (omitted.isEmpty) return null;
+  final groups = <String, int>{};
+  for (final e in omitted) {
+    final name = e is Map ? '${e['provider']}' : '$e';
+    final family = RegExp(r'^(.+?)\(.*\)$').firstMatch(name)?.group(1) ?? name;
+    groups.update(family, (n) => n + 1, ifAbsent: () => 1);
+  }
+  final sorted = groups.entries.toList()
+    ..sort((a, b) => b.value.compareTo(a.value));
+  final listed = [
+    for (final g in sorted.take(10)) g.value > 1 ? '${g.key} ×${g.value}' : g.key,
+  ].join(', ');
+  final more = sorted.length > 10 ? ', …' : '';
+  return 'Note: ${omitted.length} of $total $what were left out to keep the '
+      'response small ($kept are shown). Left out: $listed$more. To read '
+      'them, $narrow.';
+}
