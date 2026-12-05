@@ -48,7 +48,7 @@ See [MCP.md](MCP.md) for setup — it takes one `.mcp.json` entry. Before you us
 
     ```yaml
     dependencies:
-      riverpod_devtools: ^1.4.1
+      riverpod_devtools: ^1.5.0
       flutter_riverpod: '>=2.4.6 <4.0.0'
     ```
 
