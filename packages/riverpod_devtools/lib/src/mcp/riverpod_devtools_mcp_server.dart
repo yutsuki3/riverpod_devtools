@@ -442,8 +442,10 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
       ),
       summaryNote,
       unknownProvider,
-      if (shownEvents case final events?)
-        logsTimeNote(events, appNow ?? DateTime.now().millisecondsSinceEpoch),
+      // Ages only on the app's clock: this computer's may differ from a
+      // device's, and the note says whose clock it is.
+      if ((shownEvents, appNow) case (final events?, final now?))
+        logsTimeNote(events, now),
     ];
     return _withNotes(result, notes);
   }
@@ -506,9 +508,10 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
       },
       (body) => _reshaped(body, (decoded) {
         if (decoded is! List) return decoded;
-        final now = appNow ?? DateTime.now().millisecondsSinceEpoch;
+        // No `ago` from an app that does not send its clock: this
+        // computer's may differ from a device's.
         final fit = budgetState(
-          view == 'full' ? decoded : compactState(decoded, now: now),
+          view == 'full' ? decoded : compactState(decoded, now: appNow),
         );
         budgetNote = fit.note;
         return fit.entries;

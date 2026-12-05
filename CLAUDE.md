@@ -76,7 +76,8 @@ HTTP endpoints: `/ping`, `/logs`, `/providers`, `/graph`, `/stats`,
 `POST /commands`, `DELETE /logs`.
 Every successful response carries `x-riverpod-now` (the app's clock, epoch
 ms): the MCP process states ages (`ago`, the logs `Now:` note) against it,
-falling back to its own clock for an app that does not send it.
+and states none for an app that does not send it (its own clock may differ
+from a device's).
 Service extensions (DevTools UI): `ext.riverpod_devtools.command`,
 `ext.riverpod_devtools.snapshot`.
 MCP tools: `list_riverpod_apps`, `get_riverpod_logs`, `get_provider_state`,
