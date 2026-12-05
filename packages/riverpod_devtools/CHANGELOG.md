@@ -1,4 +1,4 @@
-## Unreleased
+## 1.5.0
 
 - **MCP results fit an AI client's limit, however large the app.**
   `get_riverpod_logs`, `get_provider_state` and `get_provider_stats` now keep
