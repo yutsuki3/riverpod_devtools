@@ -22,7 +22,7 @@ void main() {
   testWidgets('a nested truncated collection shows its true size',
       (tester) async {
     await pumpTree(tester, <String, dynamic>{'ids': cut});
-    expect(find.textContaining('[10000 items]', findRichText: true),
+    expect(find.textContaining('[10,000 items]', findRichText: true),
         findsOneWidget);
   });
 
@@ -34,7 +34,7 @@ void main() {
     // The row's text is selectable and takes taps, so use the arrow.
     await tester.tap(find.byIcon(Icons.arrow_right));
     await tester.pump();
-    expect(find.textContaining('[10000 items]', findRichText: true),
+    expect(find.textContaining('[10,000 items]', findRichText: true),
         findsOneWidget);
   });
 
@@ -52,6 +52,27 @@ void main() {
       },
     });
     expect(
-        find.textContaining('{5000 keys}', findRichText: true), findsOneWidget);
+        find.textContaining('{5,000 keys}', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('nested app data with a type field keeps it as a field',
+      (tester) async {
+    await pumpTree(tester, <String, dynamic>{
+      'account': <String, dynamic>{'type': 'admin', 'name': 'Ann'},
+    });
+    await tester.tap(find.byIcon(Icons.arrow_right));
+    await tester.pump();
+    expect(find.textContaining('type: ', findRichText: true), findsOneWidget);
+    expect(find.textContaining('"admin"', findRichText: true), findsOneWidget);
+    expect(find.textContaining('name: ', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('app data with value and string keys reads as a map',
+      (tester) async {
+    await pumpTree(tester, <String, dynamic>{
+      'weight': <String, dynamic>{'value': 5, 'unit': 'kg', 'string': 7},
+    });
+    expect(find.textContaining('{3 keys}', findRichText: true), findsOneWidget);
   });
 }
+

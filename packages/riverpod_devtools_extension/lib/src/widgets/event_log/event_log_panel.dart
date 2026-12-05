@@ -4,10 +4,11 @@ import '../../models/provider_event.dart';
 import '../../providers/inspector_notifier.dart';
 import '../../utils/color_utils.dart';
 import '../../utils/json_diff.dart';
+import '../../utils/value_summary.dart';
 import '../../utils/time_utils.dart';
 import '../common/error_details.dart';
 import '../common/json_diff_view.dart';
-import '../common/json_tree_view.dart';
+import '../common/value_view.dart';
 import '../common/panel_ui.dart';
 
 class EventLogPanel extends StatelessWidget {
@@ -351,7 +352,7 @@ class _EventTile extends StatelessWidget {
         ],
       );
     }
-    return _buildJsonTreeView(event.value);
+    return _buildValueView(event.value);
   }
 
   Widget _buildValueSection(
@@ -398,21 +399,19 @@ class _EventTile extends StatelessWidget {
               color: theme.colorScheme.outline.withValues(alpha: 0.1),
             ),
           ),
-          child: _buildJsonTreeView(data),
+          child: _buildValueView(data),
         ),
       ],
     );
   }
 
-  Widget _buildJsonTreeView(Map<String, dynamic>? data) {
+  Widget _buildValueView(Map<String, dynamic>? data) {
     if (data == null) {
       return const Text('null',
           style: TextStyle(fontSize: 10, fontFamily: 'monospace'));
     }
 
-    // JsonTreeView unwraps the metadata keys ('type', 'value', 'items',
-    // 'entries', 'string', 'asyncState') itself, so pass the data through.
-    return JsonTreeView(data: data, initiallyExpanded: false);
+    return ValueView(data: data);
   }
 }
 
@@ -572,6 +571,13 @@ class _DiffDialog extends StatefulWidget {
 class _DiffDialogState extends State<_DiffDialog> {
   bool _changesOnly = true;
 
+  /// The value's type, e.g. `AsyncData<User>`, marked while it refreshes.
+  static String _typeLabel(Map<String, dynamic>? value) {
+    if (value == null) return 'null';
+    final type = value['type']?.toString() ?? '?';
+    return value['isLoading'] == true ? '$type · refreshing' : type;
+  }
+
   String _time(ProviderEvent e) =>
       '${e.timestamp.hour.toString().padLeft(2, '0')}:'
       '${e.timestamp.minute.toString().padLeft(2, '0')}:'
@@ -580,7 +586,14 @@ class _DiffDialogState extends State<_DiffDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final root = diffJson(widget.older.value, widget.newer.value);
+    // Compare the data itself; the wrapper's type and state go on a line of
+    // their own when they change (e.g. AsyncLoading -> AsyncData).
+    final root = diffJson(
+      plainValue(widget.older.value),
+      plainValue(widget.newer.value),
+    );
+    final olderType = _typeLabel(widget.older.value);
+    final newerType = _typeLabel(widget.newer.value);
 
     return Dialog(
       child: ConstrainedBox(
@@ -625,6 +638,18 @@ class _DiffDialogState extends State<_DiffDialog> {
                 ),
               ),
             ),
+            if (olderType != newerType)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                child: Text(
+                  '$olderType  →  $newerType',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontFamily: 'monospace',
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(10, 6, 16, 2),
               child: Row(

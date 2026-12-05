@@ -63,10 +63,14 @@ class _MockAppState extends State<_MockApp> {
           '#2      main (package:my_app/main.dart:12:3)',
     };
 
+    // Values use the serializer's real wire shape (an AsyncValue's toString()
+    // parsed into `value`), so the mock shows what a real app shows.
     const newsFeed = {
       'type': 'AsyncData<List<String>>',
       'asyncState': 'data',
-      'string': '[Release 1.4.0, Riverpod tips]',
+      'value': {
+        'value': ['Release 1.4.0', 'Riverpod tips'],
+      },
     };
 
     // A list over the serializer's cap: 100 elements sent, `totalItems` holds
@@ -88,12 +92,17 @@ class _MockAppState extends State<_MockApp> {
       type: EventType.updated,
       providerId: '14',
       providerName: 'cartProvider',
-      previousValue: const {'type': 'Cart', 'itemCount': 1, 'total': 19.0},
+      previousValue: const {
+        'type': 'Cart',
+        'value': {'itemCount': 1, 'total': 19.0},
+      },
       value: const {
         'type': 'Cart',
-        'itemCount': 2,
-        'total': 42.5,
-        'coupon': null,
+        'value': {
+          'itemCount': 2,
+          'total': 42.5,
+          'coupon': null,
+        },
       },
       timestamp: at(30),
       seq: 150,
@@ -104,15 +113,19 @@ class _MockAppState extends State<_MockApp> {
       providerName: 'cartProvider',
       previousValue: const {
         'type': 'Cart',
-        'itemCount': 2,
-        'total': 42.5,
-        'coupon': null,
+        'value': {
+          'itemCount': 2,
+          'total': 42.5,
+          'coupon': null,
+        },
       },
       value: const {
         'type': 'Cart',
-        'itemCount': 3,
-        'total': 63.0,
-        'coupon': 'SAVE10',
+        'value': {
+          'itemCount': 3,
+          'total': 63.0,
+          'coupon': 'SAVE10',
+        },
       },
       timestamp: at(8),
       seq: 151,
@@ -192,7 +205,11 @@ class _MockAppState extends State<_MockApp> {
         type: EventType.added,
         providerId: '3',
         providerName: 'userProfileProvider',
-        value: {'type': 'AsyncLoading<UserProfile>', 'asyncState': 'loading'},
+        value: {
+          'type': 'AsyncLoading<UserProfile>',
+          'asyncState': 'loading',
+          'value': <String, dynamic>{},
+        },
         // Close to the provider_failed event's at(2) below, so the
         // loading->failed pairing in the Stats tab shows a plausible ~1s
         // duration instead of the full time since the provider was added.
@@ -236,12 +253,18 @@ class _MockAppState extends State<_MockApp> {
         providerName: 'weatherProvider',
         previousValue: {
           'type': 'AsyncLoading<Weather>',
-          'asyncState': 'loading'
+          'asyncState': 'loading',
+          'value': <String, dynamic>{},
         },
         value: {
           'type': 'AsyncData<Weather>',
           'asyncState': 'data',
-          'string': 'Weather(sunny)'
+          'value': {
+            'value': {
+              'type': 'Weather',
+              'value': {'condition': 'sunny', 'tempC': 21},
+            },
+          },
         },
         timestamp: at(50),
         seq: 120,
@@ -250,7 +273,11 @@ class _MockAppState extends State<_MockApp> {
         type: EventType.added,
         providerId: '9',
         providerName: 'weatherProvider',
-        value: {'type': 'AsyncLoading<Weather>', 'asyncState': 'loading'},
+        value: {
+          'type': 'AsyncLoading<Weather>',
+          'asyncState': 'loading',
+          'value': <String, dynamic>{},
+        },
         timestamp: at(54),
         seq: 119,
       ),
@@ -301,7 +328,10 @@ class _MockAppState extends State<_MockApp> {
         type: EventType.added,
         providerId: '11',
         providerName: 'userProvider(1)',
-        value: const {'type': 'User', 'string': 'User(id: 1, Alice)'},
+        value: const {
+          'type': 'User',
+          'value': {'id': 1, 'name': 'Alice'},
+        },
         timestamp: at(60),
         seq: 140,
       ),
@@ -309,7 +339,10 @@ class _MockAppState extends State<_MockApp> {
         type: EventType.added,
         providerId: '12',
         providerName: 'userProvider(2)',
-        value: const {'type': 'User', 'string': 'User(id: 2, Bob)'},
+        value: const {
+          'type': 'User',
+          'value': {'id': 2, 'name': 'Bob'},
+        },
         timestamp: at(58),
         seq: 141,
       ),
@@ -317,7 +350,10 @@ class _MockAppState extends State<_MockApp> {
         type: EventType.added,
         providerId: '13',
         providerName: 'userProvider(7)',
-        value: const {'type': 'User', 'string': 'User(id: 7, Carol)'},
+        value: const {
+          'type': 'User',
+          'value': {'id': 7, 'name': 'Carol'},
+        },
         timestamp: at(12),
         seq: 142,
       ),
@@ -337,7 +373,10 @@ class _MockAppState extends State<_MockApp> {
         type: EventType.added,
         providerId: '14',
         providerName: 'cartProvider',
-        value: const {'type': 'Cart', 'itemCount': 1, 'total': 19.0},
+        value: const {
+          'type': 'Cart',
+          'value': {'itemCount': 1, 'total': 19.0},
+        },
         timestamp: at(70),
         seq: 149,
       ),
@@ -361,6 +400,7 @@ class _MockAppState extends State<_MockApp> {
         previousValue: const {
           'type': 'AsyncLoading<List<String>>',
           'asyncState': 'loading',
+          'value': <String, dynamic>{},
         },
         value: newsFeed,
         timestamp: at(44),
@@ -373,6 +413,7 @@ class _MockAppState extends State<_MockApp> {
         value: const {
           'type': 'AsyncLoading<List<String>>',
           'asyncState': 'loading',
+          'value': <String, dynamic>{},
         },
         timestamp: at(45),
         seq: 150,
@@ -423,7 +464,11 @@ class _MockAppState extends State<_MockApp> {
         value: {
           'type': 'AsyncError<UserProfile>',
           'asyncState': 'error',
-          'string': 'AsyncError(HttpException: Failed to fetch user profile)',
+          'value': {
+            'error': 'HttpException: Failed to fetch user profile: '
+                '401 Unauthorized',
+            'stackTrace': '#0      UserRepository.fetchProfile',
+          },
         },
         status: ProviderStatus.active,
         dependencies: const ['apiClientProvider', 'authTokenProvider'],
@@ -462,7 +507,19 @@ class _MockAppState extends State<_MockApp> {
       'cartItemsProvider': ProviderInfo(
         id: '5',
         name: 'cartItemsProvider',
-        value: const {'type': 'List<CartItem>', 'string': '[2 items]'},
+        value: const {
+          'type': 'List<CartItem>',
+          'items': [
+            {
+              'type': 'CartItem',
+              'value': {'sku': 'TSHIRT-M', 'qty': 1},
+            },
+            {
+              'type': 'CartItem',
+              'value': {'sku': 'MUG', 'qty': 2},
+            },
+          ],
+        },
         status: ProviderStatus.disposed,
         dependencies: const ['apiClientProvider'],
         dependenciesSource: DependencySource.static,
@@ -496,7 +553,12 @@ class _MockAppState extends State<_MockApp> {
         value: const {
           'type': 'AsyncData<Weather>',
           'asyncState': 'data',
-          'string': 'Weather(sunny)',
+          'value': {
+            'value': {
+              'type': 'Weather',
+              'value': {'condition': 'sunny', 'tempC': 21},
+            },
+          },
         },
         status: ProviderStatus.active,
         dependenciesSource: DependencySource.static,
@@ -521,7 +583,10 @@ class _MockAppState extends State<_MockApp> {
       'userProvider(1)': ProviderInfo(
         id: '11',
         name: 'userProvider(1)',
-        value: const {'type': 'User', 'string': 'User(id: 1, Alice)'},
+        value: const {
+          'type': 'User',
+          'value': {'id': 1, 'name': 'Alice'},
+        },
         status: ProviderStatus.active,
         family: 'userProvider',
         argument: '1',
@@ -531,7 +596,10 @@ class _MockAppState extends State<_MockApp> {
       'userProvider(2)': ProviderInfo(
         id: '12',
         name: 'userProvider(2)',
-        value: const {'type': 'User', 'string': 'User(id: 2, Bob)'},
+        value: const {
+          'type': 'User',
+          'value': {'id': 2, 'name': 'Bob'},
+        },
         status: ProviderStatus.active,
         family: 'userProvider',
         argument: '2',
@@ -541,7 +609,10 @@ class _MockAppState extends State<_MockApp> {
       'userProvider(7)': ProviderInfo(
         id: '13',
         name: 'userProvider(7)',
-        value: const {'type': 'User', 'string': 'User(id: 7, Carol)'},
+        value: const {
+          'type': 'User',
+          'value': {'id': 7, 'name': 'Carol'},
+        },
         status: ProviderStatus.active,
         family: 'userProvider',
         argument: '7',
@@ -553,9 +624,11 @@ class _MockAppState extends State<_MockApp> {
         name: 'cartProvider',
         value: const {
           'type': 'Cart',
-          'itemCount': 3,
-          'total': 63.0,
-          'coupon': 'SAVE10',
+          'value': {
+            'itemCount': 3,
+            'total': 63.0,
+            'coupon': 'SAVE10',
+          },
         },
         status: ProviderStatus.active,
         // Depends on a family: the graph shows it as one `userProvider ×3`

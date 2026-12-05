@@ -1,3 +1,5 @@
+import '../utils/value_summary.dart';
+
 enum ProviderStatus { active, disposed }
 
 /// One dependency of a provider with the detail the static analyzer
@@ -122,64 +124,6 @@ class ProviderInfo {
   /// Get string representation of value for display
   String getValueString() {
     if (_valueStringCache != null) return _valueStringCache!;
-
-    // If it has 'string', use that
-    return _valueStringCache = _formatValueForDisplay(value);
-  }
-
-  String _formatValueForDisplay(Map<String, dynamic> data) {
-    // A data / error state being refreshed shows its previous value (#171).
-    if (data['isLoading'] == true) {
-      final settled = Map<String, dynamic>.of(data)..remove('isLoading');
-      return '${_formatValueForDisplay(settled)} (refreshing)';
-    }
-    // Check if the value is a "wrapped" metadata Map
-    final bool isWrapped = data.containsKey('type') ||
-        data.containsKey('value') ||
-        data.containsKey('items') ||
-        data.containsKey('entries') ||
-        data.containsKey('string');
-
-    if (!isWrapped) {
-      return _safeToString(data);
-    }
-
-    if (data.containsKey('value')) {
-      return _safeToString(data['value']);
-    } else if (data.containsKey('items')) {
-      final items = data['items'] as List;
-      return '[${data['totalItems'] ?? items.length} items]';
-    } else if (data.containsKey('entries')) {
-      final entries = data['entries'] as List;
-      return '{${data['totalItems'] ?? entries.length} entries}';
-    } else if (data.containsKey('string')) {
-      return data['string'] as String;
-    }
-
-    return _safeToString(data);
-  }
-
-  String _safeToString(dynamic value) {
-    if (value == null) return 'null';
-    if (value is String) return value;
-    if (value is num || value is bool) return value.toString();
-
-    if (value is List) {
-      if (value.length > 5) {
-        return '[${value.take(5).map((e) => _safeToString(e)).join(', ')}, ...]';
-      }
-      return value.toString();
-    }
-    if (value is Map) {
-      if (value.length > 3) {
-        final entries = value.entries
-            .take(3)
-            .map((e) => '${e.key}: ${_safeToString(e.value)}')
-            .join(', ');
-        return '{$entries, ...}';
-      }
-      return value.toString();
-    }
-    return value.toString();
+    return _valueStringCache = summarizeValue(value);
   }
 }

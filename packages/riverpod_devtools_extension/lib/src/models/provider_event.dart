@@ -1,4 +1,5 @@
 import 'event_type.dart';
+import '../utils/value_summary.dart';
 
 /// Reference to the event that likely triggered a dependent update,
 /// inferred by the observer from static dependencies + temporal proximity.
@@ -68,67 +69,11 @@ class ProviderEvent {
   /// Get string representation for display
   String getValueString() {
     if (value == null) return 'null';
-    return _valueStringCache ??= _formatValueForDisplay(value!);
+    return _valueStringCache ??= summarizeValue(value!);
   }
 
   String getPreviousValueString() {
     if (previousValue == null) return 'null';
-    return _previousValueStringCache ??= _formatValueForDisplay(previousValue!);
-  }
-
-  String _formatValueForDisplay(Map<String, dynamic> data) {
-    // A data / error state being refreshed shows its previous value (#171).
-    if (data['isLoading'] == true) {
-      final settled = Map<String, dynamic>.of(data)..remove('isLoading');
-      return '${_formatValueForDisplay(settled)} (refreshing)';
-    }
-    // Check if the value is a "wrapped" metadata Map
-    final bool isWrapped = data.containsKey('type') ||
-        data.containsKey('value') ||
-        data.containsKey('items') ||
-        data.containsKey('entries') ||
-        data.containsKey('string');
-
-    if (!isWrapped) {
-      return _safeToString(data);
-    }
-
-    if (data.containsKey('value')) {
-      return _safeToString(data['value']);
-    } else if (data.containsKey('items')) {
-      final items = data['items'] as List;
-      return '[${data['totalItems'] ?? items.length} items]';
-    } else if (data.containsKey('entries')) {
-      final entries = data['entries'] as List;
-      return '{${data['totalItems'] ?? entries.length} entries}';
-    } else if (data.containsKey('string')) {
-      return data['string'] as String;
-    }
-
-    return _safeToString(data);
-  }
-
-  String _safeToString(dynamic value) {
-    if (value == null) return 'null';
-    if (value is String) return value;
-    if (value is num || value is bool) return value.toString();
-
-    if (value is List) {
-      if (value.length > 5) {
-        return '[${value.take(5).map((e) => _safeToString(e)).join(', ')}, ...]';
-      }
-      return value.toString();
-    }
-    if (value is Map) {
-      if (value.length > 3) {
-        final entries = value.entries
-            .take(3)
-            .map((e) => '${e.key}: ${_safeToString(e.value)}')
-            .join(', ');
-        return '{$entries, ...}';
-      }
-      return value.toString();
-    }
-    return value.toString();
+    return _previousValueStringCache ??= summarizeValue(previousValue!);
   }
 }

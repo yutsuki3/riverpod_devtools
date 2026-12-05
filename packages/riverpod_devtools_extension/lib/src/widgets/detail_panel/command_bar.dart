@@ -27,6 +27,9 @@ class ProviderCommandBar extends StatefulWidget {
   final String? target;
   final bool isActive;
 
+  /// The provider is alive but its last build threw.
+  final bool isFailed;
+
   /// Test seam passed down by [DetailPanel]; null sends for real.
   final CommandSender? sender;
 
@@ -36,6 +39,7 @@ class ProviderCommandBar extends StatefulWidget {
     required this.providerName,
     this.target,
     required this.isActive,
+    this.isFailed = false,
   });
 
   @override
@@ -132,7 +136,10 @@ class _ProviderCommandBarState extends State<ProviderCommandBar> {
       children: [
         Row(
           children: [
-            StatusBadge(isActive: widget.isActive),
+            StatusBadge(
+              isActive: widget.isActive,
+              isFailed: widget.isFailed,
+            ),
             const SizedBox(width: 8),
             // The panel is user-resizable: at narrow widths the buttons
             // scale down (right-aligned) instead of overflowing.

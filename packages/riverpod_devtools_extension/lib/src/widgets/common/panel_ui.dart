@@ -182,23 +182,28 @@ class HeaderActionButton extends StatelessWidget {
   }
 }
 
-/// A status pill for active / disposed providers.
+/// A status pill: Active, Failed (alive, but its last build threw) or
+/// Disposed.
 class StatusBadge extends StatelessWidget {
   final bool isActive;
+  final bool isFailed;
 
   const StatusBadge({
     super.key,
     required this.isActive,
+    this.isFailed = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = isActive
-        ? (theme.brightness == Brightness.dark
-            ? const Color(0xFF4ADE80)
-            : const Color(0xFF16A34A))
-        : theme.colorScheme.onSurfaceVariant;
+    final isDark = theme.brightness == Brightness.dark;
+    final failed = isActive && isFailed;
+    final color = failed
+        ? (isDark ? const Color(0xFFE57373) : const Color(0xFFD32F2F))
+        : isActive
+            ? (isDark ? const Color(0xFF4ADE80) : const Color(0xFF16A34A))
+            : theme.colorScheme.onSurfaceVariant;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -209,10 +214,17 @@ class StatusBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          StatusDot(isActive: isActive, size: 6),
+          if (failed)
+            Icon(Icons.error, size: 10, color: color)
+          else
+            StatusDot(isActive: isActive, size: 6),
           const SizedBox(width: 5),
           Text(
-            isActive ? 'Active' : 'Disposed',
+            failed
+                ? 'Failed'
+                : isActive
+                    ? 'Active'
+                    : 'Disposed',
             style: TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.w600,

@@ -4,7 +4,7 @@ import '../../models/event_type.dart';
 import '../../models/provider_info.dart';
 import '../../providers/inspector_notifier.dart';
 import '../common/error_details.dart';
-import '../common/json_tree_view.dart';
+import '../common/value_view.dart';
 import '../common/copy_button.dart';
 import '../common/copy_for_ai_button.dart';
 import '../../utils/provider_brief.dart';
@@ -213,6 +213,7 @@ class DetailPanel extends StatelessWidget {
                   providerName: provider.name,
                   target: provider.instanceId,
                   isActive: provider.status == ProviderStatus.active,
+                  isFailed: provider.lastError != null,
                 ),
               ],
             ),
@@ -233,7 +234,13 @@ class DetailPanel extends StatelessWidget {
                   color: theme.colorScheme.outline.withValues(alpha: 0.12),
                 ),
               ),
-              child: JsonTreeView(data: provider.value),
+              child: ValueView(
+                // A newly selected provider starts collapsed again.
+                key: ValueKey(provider.name),
+                data: provider.value,
+                // The Error section below has the message and stack trace.
+                showErrorText: provider.lastError == null,
+              ),
             ),
           ),
 
