@@ -18,6 +18,13 @@
   clock (sent as an `x-riverpod-now` header), so a device whose clock
   differs from the computer's is still right. `ts` and `lastUpdated` stay
   epoch ms, which `since` / `until` take.
+- **MCP logs no longer make one failure look like two, or a disposed
+  provider look alive.** An async provider's error is logged as an update
+  to `AsyncError` and then a failed event; in the compact view the failed
+  event now carries `sameFailureAs` (the `seq` of that update). The
+  `summary` view gives each provider a `status` (`active`, `failed` or
+  `disposed`, from its last event), so a disposed provider's `lastValue`
+  reads as what it held before, not its current value.
 - **Fix: an `AsyncValue` error message is no longer cut at its first
   comma.** `AsyncError(StateError('a, b'))` showed as `Bad state: a` in
   DevTools and to the AI. Its fields are now read from the object instead
