@@ -125,6 +125,11 @@ heavily unit-tested. Keep it that way.
 - `edgesNote` setup hints are preserved even in compact view.
 - `view: "full"` is the escape hatch that skips compact's reshaping (values
   are still bounded by the serializer caps below).
+- Output budget: logs, state and stats results are cut to
+  `maxToolOutputChars` (40k) in every view, most useful entries first, with a
+  `Note:` saying what was left out (`budgetState` / `budgetStats` /
+  `budgetEvents` / `budgetSummary`). A large app otherwise overflows the AI
+  client's tool-result limit.
 
 The MCP tool descriptions (in `riverpod_devtools_mcp_server.dart`) are
 carefully written — they state mutation effects, auto-port behavior, and

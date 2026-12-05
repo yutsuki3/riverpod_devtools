@@ -79,8 +79,9 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
     description:
         'compact (default): slim events. summary: per-provider counts + '
         'latest value, no stream. full: raw events (full value trees, stack '
-        'traces, dep metadata); with large values only the newest that fit '
-        '(about 4 MB), and a note says how to read older ones.',
+        'traces, dep metadata). Every view keeps only the newest events '
+        'that fit in about 40k characters; a note says how to read older '
+        'ones.',
     enumValues: ['compact', 'summary', 'full'],
   );
 
@@ -173,7 +174,9 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
         '(active/failed), latest value, error, last-update time. Prefer this '
         'over get_riverpod_logs when you want current values, not history. '
         'When "nameIsUnique" is false, target a specific one by its '
-        'instanceId. Disposed providers are omitted.',
+        'instanceId. Disposed providers are omitted. A large app is cut to '
+        'about 40k characters (failed, then most recently updated, first); '
+        'a note lists what was left out — pass "provider" to read one.',
     inputSchema: Schema.object(
       properties: {
         'port': _portProperty,
@@ -223,7 +226,8 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
         'name are counted separately (told apart by "instanceId"). '
         'Answers "which '
         'provider rebuilds too much?" or "is anything loading slowly?" '
-        'without scanning the log yourself.',
+        'without scanning the log yourself. Cut to about 40k characters, '
+        'most interesting first; a note lists what was left out.',
     inputSchema: Schema.object(
       properties: {
         'port': _portProperty,
@@ -371,6 +375,9 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
     int? oldestReturnedTs;
     String? appView;
     String? unknownProvider;
+    var omittedByBudget = 0;
+    int? oldestKeptTs;
+    String? summaryNote;
     final result = await _request(
       port!,
       'GET',
@@ -390,21 +397,30 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
         appView = headers.value('x-riverpod-view');
         unknownProvider = _unknownProviderNote(headers, arguments);
       },
-      (body) {
+      (body) => _reshaped(body, (decoded) {
         // Already reshaped by the app. An app from before 1.3.1 ignores
         // "view" and sends the raw events, which are reshaped here.
-        if (appView == view) {
-          return CallToolResult(content: [TextContent(text: body)]);
-        }
-        return _reshaped(body, (decoded) {
-          if (decoded is! List) return decoded; // error/unknown shape
-          return switch (view) {
+        var shaped = decoded;
+        if (appView != view && decoded is List) {
+          shaped = switch (view) {
             'summary' => summarizeEvents(decoded),
             'full' => decoded,
             _ => compactEvents(decoded),
           };
-        });
-      },
+        }
+        if (shaped is List) {
+          final fit = budgetEvents(shaped);
+          omittedByBudget = fit.omitted;
+          oldestKeptTs = fit.oldestTs;
+          return fit.events;
+        }
+        if (shaped is Map) {
+          final fit = budgetSummary(shaped);
+          summaryNote = fit.note;
+          return fit.summary;
+        }
+        return shaped; // error/unknown shape
+      }),
     );
     // The event list stays a plain JSON array; a lost-events warning rides
     // along as a second text block so existing parsing is unaffected.
@@ -412,7 +428,12 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
     final notes = [
       logsGapNote(sinceSeq, oldestSeq),
       logsOmittedNote(sinceSeq, omittedByLimit),
-      logsSizeNote(omittedBySize, oldestReturnedTs, sinceSeq),
+      logsSizeNote(
+        (omittedBySize ?? 0) + omittedByBudget,
+        omittedByBudget > 0 ? oldestKeptTs : oldestReturnedTs,
+        sinceSeq,
+      ),
+      summaryNote,
       unknownProvider,
     ];
     return _withNotes(result, notes);
@@ -457,6 +478,7 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
     if (err != null) return err;
     final view = (request.arguments ?? const {})['view'] as String? ?? 'compact';
     String? unknownProvider;
+    String? budgetNote;
     final result = await _request(
       port!,
       'GET',
@@ -466,10 +488,14 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
           _unknownProviderNote(headers, request.arguments ?? const {}),
       (body) => _reshaped(body, (decoded) {
         if (decoded is! List) return decoded;
-        return view == 'full' ? decoded : compactState(decoded);
+        final fit = budgetState(
+          view == 'full' ? decoded : compactState(decoded),
+        );
+        budgetNote = fit.note;
+        return fit.entries;
       }),
     );
-    return _withNotes(result, [unknownProvider]);
+    return _withNotes(result, [budgetNote, unknownProvider]);
   }
 
   /// Parses [body], applies [transform] to the decoded JSON, and returns the
@@ -512,6 +538,7 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
     if (err != null) return err;
     final full = (request.arguments ?? const {})['view'] == 'full';
     String? unknownProvider;
+    String? budgetNote;
     final result = await _request(
       port!,
       'GET',
@@ -520,11 +547,14 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
       onHeaders: (headers) => unknownProvider =
           _unknownProviderNote(headers, request.arguments ?? const {}),
       (body) => _reshaped(body, (decoded) {
-        if (decoded is! Map || full) return decoded;
-        return compactStats(decoded.cast<Object?, Object?>());
+        if (decoded is! Map) return decoded;
+        final stats = decoded.cast<Object?, Object?>();
+        final fit = budgetStats(full ? stats : compactStats(stats));
+        budgetNote = fit.note;
+        return fit.stats;
       }),
     );
-    return _withNotes(result, [unknownProvider]);
+    return _withNotes(result, [budgetNote, unknownProvider]);
   }
 
   Map<String, String> _providerQuery(CallToolRequest request) => {
