@@ -9,6 +9,11 @@
   without an empty `value`, and `{"asyncState": "error", "error": "…"}`
   without the stack trace (`view: "full"` still has it). The DevTools UI and
   `view: "full"` are unchanged.
+- **Fix: an `AsyncValue` error message is no longer cut at its first
+  comma.** `AsyncError(StateError('a, b'))` showed as `Bad state: a` in
+  DevTools and to the AI. Its fields are now read from the object instead
+  of parsed from its `toString()`, which also keeps a `String` value that
+  looks like a number (`AsyncData('42')`) a string.
 
 ## 1.5.1
 

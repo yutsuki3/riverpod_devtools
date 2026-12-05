@@ -150,7 +150,10 @@ plain JSON, a cut list ends with `"… n more items"` and a cut map gets a
 `String` values are never parsed, `asyncState` comes from the `AsyncValue`
 type (never from toString() text) with `isLoading: true` added for a data /
 error state that is refreshing, and a throwing toString() becomes a
-placeholder. `compactValue` prefers `totalItems` when summarizing a truncated
+placeholder. An `AsyncValue`'s fields (`value`, `error`, `stackTrace`,
+`progress`) are read from the object, not parsed from its toString(), so an
+error message with a comma stays whole; the wire shape
+(`value: {value: …}` / `{error:, stackTrace:}` / `{}`) is the same. `compactValue` prefers `totalItems` when summarizing a truncated
 collection so the reported count is the true size.
 
 ## Commands

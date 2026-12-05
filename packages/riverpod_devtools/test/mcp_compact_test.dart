@@ -88,6 +88,17 @@ void main() {
       expect(jsonEncode(compact), isNot(contains('mcp_compact_test')));
     });
 
+    test('an AsyncError message with a comma reaches the AI whole', () {
+      expect(
+        compactValue(serializeValue(
+          AsyncError<int>(StateError('a, b'), StackTrace.current),
+        )),
+        {'asyncState': 'error', 'error': 'Bad state: a, b'},
+      );
+      expect(compactValue(serializeValue(const AsyncData<String>('42'))),
+          {'asyncState': 'data', 'value': '42'});
+    });
+
     test('an async value whose toString was not parsed keeps it as value',
         () {
       expect(
