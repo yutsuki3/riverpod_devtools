@@ -24,6 +24,10 @@ typedef _PendingDisposal = ({
   Map<String, Object?> data,
   Object? key,
   bool Function() isAlive,
+  // Riverpod 2.x: whether the container still holds the element. Asked only
+  // once Riverpod has run its scheduled work, when a provider it was about
+  // to remove is gone.
+  bool Function()? isHeld,
 });
 
 /// Overrides nothing, to ask which callbacks the base class itself has.
@@ -908,9 +912,12 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
       }
       // A removal calls didUnmountProvider right after this; a recompute
       // does not. Decide once the current synchronous work is over.
-      _pendingDisposals.add(
-        (data: data, key: _disposalKey(context), isAlive: () => true),
-      );
+      _pendingDisposals.add((
+        data: data,
+        key: _disposalKey(context),
+        isAlive: () => true,
+        isHeld: null,
+      ));
       scheduleMicrotask(_flushPendingDisposals);
       return;
     }
@@ -927,8 +934,8 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
       data: data,
       key: null,
       // ignore: avoid_dynamic_calls
-      isAlive: () =>
-          element.mounted == true || _stillHeld(container, provider, element),
+      isAlive: () => element.mounted == true,
+      isHeld: () => _stillHeld(container, provider, element),
     ));
     // pump() completes once Riverpod has run its scheduled rebuilds. Riverpod
     // schedules this one only after the observers return, hence the microtask.
@@ -957,15 +964,20 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
   /// Posts the deferred disposals that can be classified now. Unless [force],
   /// a Riverpod 2.x element that is not mounted stays pending: it may still be
   /// waiting for its rebuild (a dependency change disposes it before the
-  /// dependency's own update is reported).
+  /// dependency's own update is reported). With [force] (Riverpod has run its
+  /// scheduled work), one its container still holds is alive too: an
+  /// invalidated provider nothing listens to waits there for its next read.
+  /// Asking earlier would keep an autoDispose one that is about to be removed
+  /// without another callback.
   void _flushPendingDisposals({bool force = false}) {
     for (var i = 0; i < _pendingDisposals.length;) {
       final pending = _pendingDisposals[i];
-      final isAlive = pending.isAlive();
+      var isAlive = pending.isAlive();
       if (!isAlive && !force) {
         i++;
         continue;
       }
+      if (!isAlive) isAlive = pending.isHeld?.call() ?? false;
       _pendingDisposals.removeAt(i);
       _postDisposed(pending.data, isStateReset: isAlive);
     }
