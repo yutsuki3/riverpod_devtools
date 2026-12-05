@@ -11,6 +11,13 @@
   without an empty `value`, and `{"asyncState": "error", "error": "…"}`
   without the stack trace (`view: "full"` still has it). The DevTools UI and
   `view: "full"` are unchanged.
+- **MCP results say how long ago things happened.** `get_provider_state`
+  entries carry `ago` (e.g. `"ago": "12s"`) next to `lastUpdated`, and
+  `get_riverpod_logs` adds a note with the app's current time and how long
+  ago the oldest and newest events were. Times are measured on the app's
+  clock (sent as an `x-riverpod-now` header), so a device whose clock
+  differs from the computer's is still right. `ts` and `lastUpdated` stay
+  epoch ms, which `since` / `until` take.
 - **Fix: an `AsyncValue` error message is no longer cut at its first
   comma.** `AsyncError(StateError('a, b'))` showed as `Bad state: a` in
   DevTools and to the AI. Its fields are now read from the object instead

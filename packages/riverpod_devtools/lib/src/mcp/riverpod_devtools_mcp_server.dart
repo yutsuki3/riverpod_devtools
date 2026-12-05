@@ -87,8 +87,9 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
 
   static final _stateViewProperty = Schema.string(
     description:
-        'compact (default): provider, status, value, lastUpdated. full: raw '
-        '(adds providerId, dependency list).',
+        'compact (default): provider, status, value, lastUpdated, ago '
+        '(how long since that update, e.g. "12s"). full: raw (adds '
+        'providerId, dependency list).',
     enumValues: ['compact', 'full'],
   );
 
@@ -129,7 +130,9 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
         'event with "stateReset": true means it only recomputed and is '
         'still alive. Buffer holds '
         'up to 1000 events — narrow with the filters below. To follow along, '
-        'poll with "sinceSeq" = the highest seq you have seen.',
+        'poll with "sinceSeq" = the highest seq you have seen. "ts" is epoch '
+        'ms on the app\'s clock; a note gives that clock\'s "Now" and how long '
+        'ago the events were.',
     inputSchema: Schema.object(
       properties: {
         'port': _portProperty,
@@ -378,6 +381,8 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
     var omittedByBudget = 0;
     int? oldestKeptTs;
     String? summaryNote;
+    int? appNow;
+    List<Object?>? shownEvents;
     final result = await _request(
       port!,
       'GET',
@@ -395,6 +400,7 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
           headers.value('x-riverpod-oldest-returned-ts') ?? '',
         );
         appView = headers.value('x-riverpod-view');
+        appNow = _appNow(headers);
         unknownProvider = _unknownProviderNote(headers, arguments);
       },
       (body) => _reshaped(body, (decoded) {
@@ -412,6 +418,7 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
           final fit = budgetEvents(shaped);
           omittedByBudget = fit.omitted;
           oldestKeptTs = fit.oldestTs;
+          shownEvents = fit.events;
           return fit.events;
         }
         if (shaped is Map) {
@@ -435,6 +442,8 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
       ),
       summaryNote,
       unknownProvider,
+      if (shownEvents case final events?)
+        logsTimeNote(events, appNow ?? DateTime.now().millisecondsSinceEpoch),
     ];
     return _withNotes(result, notes);
   }
@@ -454,6 +463,11 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
       ],
     );
   }
+
+  /// The app's current time from the `x-riverpod-now` header, or null for an
+  /// app from before it sent one.
+  static int? _appNow(io.HttpHeaders headers) =>
+      int.tryParse(headers.value('x-riverpod-now') ?? '');
 
   /// The note for a `provider` argument the app has never seen, from the
   /// `x-riverpod-unknown-provider` header (absent from older apps).
@@ -479,17 +493,22 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
     final view = (request.arguments ?? const {})['view'] as String? ?? 'compact';
     String? unknownProvider;
     String? budgetNote;
+    int? appNow;
     final result = await _request(
       port!,
       'GET',
       '/providers',
       queryParameters: _providerQuery(request),
-      onHeaders: (headers) => unknownProvider =
-          _unknownProviderNote(headers, request.arguments ?? const {}),
+      onHeaders: (headers) {
+        appNow = _appNow(headers);
+        unknownProvider =
+            _unknownProviderNote(headers, request.arguments ?? const {});
+      },
       (body) => _reshaped(body, (decoded) {
         if (decoded is! List) return decoded;
+        final now = appNow ?? DateTime.now().millisecondsSinceEpoch;
         final fit = budgetState(
-          view == 'full' ? decoded : compactState(decoded),
+          view == 'full' ? decoded : compactState(decoded, now: now),
         );
         budgetNote = fit.note;
         return fit.entries;

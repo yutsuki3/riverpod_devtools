@@ -375,8 +375,13 @@ class _ProviderTally {
 
 /// Slims one `/providers` snapshot entry: name, status, compact value, and
 /// (only when ambiguous) the instanceId. Drops providerId, the static
-/// dependency list, and the internal seq.
-Map<String, Object?> compactStateEntry(Map<Object?, Object?> entry) {
+/// dependency list, and the internal seq. With [now] (the app's clock, epoch
+/// ms) an `ago` says how long before it `lastUpdated` was, e.g. `12s`.
+Map<String, Object?> compactStateEntry(
+  Map<Object?, Object?> entry, {
+  int? now,
+}) {
+  final lastUpdated = entry['lastUpdated'];
   return {
     'provider': entry['provider'],
     if (entry['nameIsUnique'] == false && entry['instanceId'] != null)
@@ -384,15 +389,48 @@ Map<String, Object?> compactStateEntry(Map<Object?, Object?> entry) {
     'status': entry['status'],
     'value': compactValue(entry['value']),
     if (entry['error'] != null) 'error': _compactError(entry['error']),
-    if (entry['lastUpdated'] != null) 'lastUpdated': entry['lastUpdated'],
+    if (lastUpdated != null) 'lastUpdated': lastUpdated,
+    if (now != null && lastUpdated is int) 'ago': formatAge(now - lastUpdated),
   };
 }
 
 /// Maps a raw `/providers` snapshot list to compact entries.
-List<Map<String, Object?>> compactState(List<Object?> entries) => [
+List<Map<String, Object?>> compactState(List<Object?> entries, {int? now}) => [
       for (final e in entries)
-        if (e is Map) compactStateEntry(e.cast<Object?, Object?>()),
+        if (e is Map) compactStateEntry(e.cast<Object?, Object?>(), now: now),
     ];
+
+/// A duration in milliseconds as one rounded-down unit an AI reads at a
+/// glance: `0s`, `12s`, `4m`, `3h`, `2d`. A negative age (clocks that
+/// disagree) reads `0s`.
+String formatAge(int ms) {
+  final seconds = ms < 0 ? 0 : ms ~/ 1000;
+  if (seconds < 60) return '${seconds}s';
+  if (seconds < 3600) return '${seconds ~/ 60}m';
+  if (seconds < 86400) return '${seconds ~/ 3600}h';
+  return '${seconds ~/ 86400}d';
+}
+
+/// The note that anchors event timestamps: the app's current time, which
+/// `ts`, `since` and `until` share, and how long ago the oldest and newest
+/// of [events] were. Null without a `ts` to anchor.
+String? logsTimeNote(List<Object?> events, int now) {
+  int? oldest, newest;
+  for (final event in events) {
+    if (event is! Map) continue;
+    final ts = event['ts'] ?? event['timestamp'];
+    if (ts is! int) continue;
+    if (oldest == null || ts < oldest) oldest = ts;
+    if (newest == null || ts > newest) newest = ts;
+  }
+  if (oldest == null || newest == null) return null;
+  final span = oldest == newest
+      ? 'the event was ${formatAge(now - newest)} ago'
+      : 'these events range from ${formatAge(now - oldest)} ago to '
+          '${formatAge(now - newest)} ago';
+  return 'Now: $now (epoch ms on the app\'s clock, the same clock as "ts", '
+      '"since" and "until"); $span.';
+}
 
 /// Slims the `/graph` payload to the topology an AI reasons over: node
 /// names with their status (dropped when `unknown`), and edges as

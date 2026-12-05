@@ -658,7 +658,11 @@ class RiverpodDevToolsHttpServer {
   }) async {
     request.response
       ..statusCode = 200
-      ..headers.contentType = ContentType.json;
+      ..headers.contentType = ContentType.json
+      // The app's clock, which every timestamp it sends uses: the MCP
+      // process reports ages against it, not against its own clock (a real
+      // device's may differ).
+      ..headers.set('x-riverpod-now', '${DateTime.now().millisecondsSinceEpoch}');
     headers.forEach(request.response.headers.set);
     request.response.write(json);
     await request.response.close();

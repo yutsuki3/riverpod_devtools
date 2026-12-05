@@ -383,6 +383,61 @@ void main() {
       expect(entry['status'], 'failed');
       expect(entry['error'], {'type': 'E', 'message': 'boom'});
     });
+
+    test('with the app clock, says how long ago it was updated', () {
+      final entry = compactStateEntry(
+        {'provider': 'a', 'status': 'active', 'lastUpdated': 1000},
+        now: 13500,
+      );
+      expect(entry['lastUpdated'], 1000);
+      expect(entry['ago'], '12s');
+      expect(
+        compactState([
+          {'provider': 'a', 'status': 'active', 'lastUpdated': 1000},
+          {'provider': 'b', 'status': 'active'},
+        ], now: 61000).map((e) => e['ago']),
+        ['1m', null],
+      );
+      expect(
+        compactStateEntry({'provider': 'a', 'lastUpdated': 1000}),
+        isNot(contains('ago')),
+      );
+    });
+  });
+
+  group('formatAge', () {
+    test('is one rounded-down unit', () {
+      expect(formatAge(0), '0s');
+      expect(formatAge(999), '0s');
+      expect(formatAge(59999), '59s');
+      expect(formatAge(60000), '1m');
+      expect(formatAge(3599999), '59m');
+      expect(formatAge(3600000), '1h');
+      expect(formatAge(86400000 * 3), '3d');
+    });
+
+    test('a negative age (clocks that disagree) is 0s', () {
+      expect(formatAge(-5000), '0s');
+    });
+  });
+
+  group('logsTimeNote', () {
+    test('gives the app clock and how long ago the events were', () {
+      final note = logsTimeNote([
+        {'seq': 1, 'ts': 1000},
+        {'seq': 2, 'ts': 250000},
+      ], 253000);
+      expect(note, contains('Now: 253000'));
+      expect(note, contains('"since" and "until"'));
+      expect(note, contains('from 4m ago to 3s ago'));
+    });
+
+    test('one event, raw events, and nothing to anchor', () {
+      expect(logsTimeNote([{'ts': 1000}], 6000), contains('5s ago'));
+      expect(logsTimeNote([{'timestamp': 1000}], 6000), contains('5s ago'));
+      expect(logsTimeNote([], 6000), isNull);
+      expect(logsTimeNote([{'seq': 1}], 6000), isNull);
+    });
   });
 
   group('compactGraph', () {
