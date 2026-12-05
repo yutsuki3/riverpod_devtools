@@ -93,6 +93,18 @@ void main() {
       expect(app['pid'], pid);
     });
 
+    test('every read endpoint sends the app clock', () async {
+      for (final path in ['/logs', '/providers', '/stats', '/graph']) {
+        final before = DateTime.now().millisecondsSinceEpoch;
+        final response = await get(path);
+        final now = int.parse(response.headers.value('x-riverpod-now')!);
+        expect(now, greaterThanOrEqualTo(before), reason: path);
+        expect(now, lessThanOrEqualTo(DateTime.now().millisecondsSinceEpoch),
+            reason: path);
+        await response.drain<void>();
+      }
+    });
+
     test('a filter by an unknown name is flagged on every endpoint', () async {
       for (final path in ['/logs', '/providers', '/stats']) {
         final unknown = await get('$path?provider=countProvider');

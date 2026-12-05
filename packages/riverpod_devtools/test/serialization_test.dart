@@ -139,6 +139,61 @@ void main() {
       expect(error['asyncState'], 'error');
     });
 
+    group('AsyncValue fields are read, not parsed from toString()', () {
+      test('an error message with a comma stays whole', () {
+        final error = serializeValue(AsyncError<int>(
+          StateError('boom, with a comma: and more'),
+          StackTrace.empty,
+        ));
+        expect(error['value'], {
+          'error': 'Bad state: boom, with a comma: and more',
+          'stackTrace': '',
+        });
+        expect(error.containsKey('lossy'), isFalse);
+      });
+
+      test('a String value that looks like a number stays a String', () {
+        expect(serializeValue(const AsyncData<String>('42'))['value'],
+            {'value': '42'});
+        expect(serializeValue(const AsyncData<String>('a, b'))['value'],
+            {'value': 'a, b'});
+      });
+
+      test('loading has no fields; data keeps null and typed values', () {
+        expect(serializeValue(const AsyncLoading<int>())['value'], isEmpty);
+        expect(serializeValue(const AsyncData<int?>(null))['value'],
+            {'value': null});
+        expect(serializeValue(const AsyncData<bool>(true))['value'],
+            {'value': true});
+        expect(serializeValue(const AsyncData<List<int>>([1, 2]))['value'],
+            {'value': [1, 2]});
+      });
+
+      test('a class value is parsed like any other toString()', () {
+        expect(serializeValue(const AsyncData<Object>(_Point()))['value'], {
+          'value': {
+            'type': 'Point',
+            'value': {'x': 1, 'y': 2},
+          },
+        });
+      });
+
+      test('a long error message is cut and flagged lossy', () {
+        final error = serializeValue(
+            AsyncError<int>('x' * 5000, StackTrace.empty));
+        expect((error['value'] as Map)['error'], hasLength(4001));
+        expect(error['lossy'], isTrue);
+      });
+
+      test('an error whose toString() throws gets a placeholder', () {
+        final error = serializeValue(
+            AsyncError<int>(_ThrowingToString(), StackTrace.empty));
+        expect((error['value'] as Map)['error'],
+            '<toString() threw StateError>');
+        expect(error['lossy'], isTrue);
+      });
+    });
+
     test('a class whose toString() merely looks like AsyncValue gets no '
         'asyncState (#143)', () {
       for (final fake in [FakeAsyncData(), FakeAsyncLoading(), FakeAsyncError()]) {
@@ -425,4 +480,11 @@ class _BigToJson {
         'map': {for (var i = 0; i < 5000; i++) 'k$i': i},
         's': 'x' * 100000,
       };
+}
+
+class _Point {
+  const _Point();
+
+  @override
+  String toString() => 'Point(x: 1, y: 2)';
 }

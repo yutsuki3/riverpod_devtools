@@ -74,6 +74,10 @@ about which one you mean.
 
 HTTP endpoints: `/ping`, `/logs`, `/providers`, `/graph`, `/stats`,
 `POST /commands`, `DELETE /logs`.
+Every successful response carries `x-riverpod-now` (the app's clock, epoch
+ms): the MCP process states ages (`ago`, the logs `Now:` note) against it,
+and states none for an app that does not send it (its own clock may differ
+from a device's).
 Service extensions (DevTools UI): `ext.riverpod_devtools.command`,
 `ext.riverpod_devtools.snapshot`.
 MCP tools: `list_riverpod_apps`, `get_riverpod_logs`, `get_provider_state`,
@@ -121,7 +125,9 @@ heavily unit-tested. Keep it that way.
 - Values over `_maxValueChars` (200) collapse to summaries like
   `Type(n items)` / `{…n keys}`; the `lossy: true` flag is preserved so the
   AI knows truncation happened.
-- Numbers and booleans stay typed (`4`, not `"4"`); an `AsyncValue` is
+- Numbers and booleans stay typed (`4`, not `"4"`), and a small collection
+  is JSON built from its `items` / `entries` (toString text, then a count,
+  when that is too long); an `AsyncValue` is
   flattened to `{asyncState, isLoading?, value?, error?, progress?}` (no
   stack trace). This is compact's job only: the wire format, which the UI
   decodes, keeps the serializer's `{type, string}` / parsed-toString shape.
@@ -150,7 +156,11 @@ plain JSON, a cut list ends with `"… n more items"` and a cut map gets a
 `String` values are never parsed, `asyncState` comes from the `AsyncValue`
 type (never from toString() text) with `isLoading: true` added for a data /
 error state that is refreshing, and a throwing toString() becomes a
-placeholder. `compactValue` prefers `totalItems` when summarizing a truncated
+placeholder. An `AsyncValue`'s fields (`value`, `error`, `stackTrace`,
+`progress`) are read from the object, not parsed from its toString(), so an
+error message with a comma stays whole; the wire shape
+(`value: {value: …}` / `{error:, stackTrace:}` / `{}`) is the same.
+`compactValue` prefers `totalItems` when summarizing a truncated
 collection so the reported count is the true size.
 
 ## Commands

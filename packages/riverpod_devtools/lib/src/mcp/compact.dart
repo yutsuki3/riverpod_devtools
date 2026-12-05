@@ -68,12 +68,18 @@ Object? _compactCore(Map<Object?, Object?> value) {
     return _capStructured(value['value']);
   }
   // Collections keep both a `string` (toString) and structured items/entries.
-  // The toString is the most compact readable form; fall back to a count
-  // summary when it is too long to be worth the tokens.
+  // A small one is returned as JSON built from its items, so a list of
+  // classes has the same shape as one class and its numbers stay numbers;
+  // when that is too long the toString may still fit, and past that a count
+  // summary is all that is worth the tokens.
   final string = value['string'];
   if (string is String) {
     final scalar = _scalar(value['type'], string);
     if (scalar != null) return scalar;
+    final structured = _structuredCollection(value);
+    if (structured != null && _estimateLength(structured) <= _maxValueChars) {
+      return structured;
+    }
     if (string.length <= _maxValueChars) return string;
     final type = value['type'];
     if (value['items'] is List) {
@@ -92,6 +98,29 @@ Object? _compactCore(Map<Object?, Object?> value) {
     return '${value['type']}(${_collectionCount(value, 'entries')} entries)';
   }
   return value['type'];
+}
+
+/// A collection as JSON: its `items` as a list, or its `entries` as a map
+/// keyed by each key's toString(), every element compacted. Null when it is
+/// not a collection, was truncated, has too many elements to fit
+/// [_maxValueChars] anyway, or has two keys with the same text.
+Object? _structuredCollection(Map<Object?, Object?> value) {
+  if (value['truncated'] == true) return null;
+  // Each element costs at least two characters (itself and a separator).
+  bool tooMany(List list) => list.length * 2 > _maxValueChars;
+  if (value['items'] case final List items) {
+    if (tooMany(items)) return null;
+    return [for (final item in items) compactValue(item)];
+  }
+  if (value['entries'] case final List entries) {
+    if (tooMany(entries)) return null;
+    final map = <String, Object?>{
+      for (final entry in entries)
+        if (entry is Map) '${entry['key']}': compactValue(entry['value']),
+    };
+    return map.length == entries.length ? map : null;
+  }
+  return null;
 }
 
 /// An `int` / `double` / `bool` back from the string form the serializer
@@ -346,8 +375,13 @@ class _ProviderTally {
 
 /// Slims one `/providers` snapshot entry: name, status, compact value, and
 /// (only when ambiguous) the instanceId. Drops providerId, the static
-/// dependency list, and the internal seq.
-Map<String, Object?> compactStateEntry(Map<Object?, Object?> entry) {
+/// dependency list, and the internal seq. With [now] (the app's clock, epoch
+/// ms) an `ago` says how long before it `lastUpdated` was, e.g. `12s`.
+Map<String, Object?> compactStateEntry(
+  Map<Object?, Object?> entry, {
+  int? now,
+}) {
+  final lastUpdated = entry['lastUpdated'];
   return {
     'provider': entry['provider'],
     if (entry['nameIsUnique'] == false && entry['instanceId'] != null)
@@ -355,15 +389,51 @@ Map<String, Object?> compactStateEntry(Map<Object?, Object?> entry) {
     'status': entry['status'],
     'value': compactValue(entry['value']),
     if (entry['error'] != null) 'error': _compactError(entry['error']),
-    if (entry['lastUpdated'] != null) 'lastUpdated': entry['lastUpdated'],
+    if (lastUpdated != null) 'lastUpdated': lastUpdated,
+    if (now != null && lastUpdated is int) 'ago': formatAge(now - lastUpdated),
   };
 }
 
 /// Maps a raw `/providers` snapshot list to compact entries.
-List<Map<String, Object?>> compactState(List<Object?> entries) => [
+List<Map<String, Object?>> compactState(List<Object?> entries, {int? now}) => [
       for (final e in entries)
-        if (e is Map) compactStateEntry(e.cast<Object?, Object?>()),
+        if (e is Map) compactStateEntry(e.cast<Object?, Object?>(), now: now),
     ];
+
+/// A duration in milliseconds as one rounded-down unit an AI reads at a
+/// glance: `0s`, `12s`, `4m`, `3h`, `2d`. A negative age (clocks that
+/// disagree) reads `0s`.
+String formatAge(int ms) {
+  final seconds = ms < 0 ? 0 : ms ~/ 1000;
+  if (seconds < 60) return '${seconds}s';
+  if (seconds < 3600) return '${seconds ~/ 60}m';
+  if (seconds < 86400) return '${seconds ~/ 3600}h';
+  return '${seconds ~/ 86400}d';
+}
+
+/// The note that anchors event timestamps: the app's current time, which
+/// `ts`, `since` and `until` share, and how long ago the oldest and newest
+/// of [events] were. Null without a `ts` to anchor.
+String? logsTimeNote(List<Object?> events, int now) {
+  int? oldest, newest;
+  for (final event in events) {
+    if (event is! Map) continue;
+    final ts = event['ts'] ?? event['timestamp'];
+    if (ts is! int) continue;
+    if (oldest == null || ts < oldest) oldest = ts;
+    if (newest == null || ts > newest) newest = ts;
+  }
+  if (oldest == null || newest == null) return null;
+  final from = formatAge(now - oldest);
+  final to = formatAge(now - newest);
+  final span = oldest == newest
+      ? 'the event was $to ago'
+      : from == to
+          ? 'these events were all $to ago'
+          : 'these events range from $from ago to $to ago';
+  return 'Now: $now (epoch ms on the app\'s clock, the same clock as "ts", '
+      '"since" and "until"); $span.';
+}
 
 /// Slims the `/graph` payload to the topology an AI reasons over: node
 /// names with their status (dropped when `unknown`), and edges as
