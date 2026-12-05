@@ -24,6 +24,10 @@ typedef _PendingDisposal = ({
   Map<String, Object?> data,
   Object? key,
   bool Function() isAlive,
+  // Riverpod 2.x: whether the container still holds the element. Asked only
+  // once Riverpod has run its scheduled work, when a provider it was about
+  // to remove is gone.
+  bool Function()? isHeld,
 });
 
 /// Overrides nothing, to ask which callbacks the base class itself has.
@@ -365,6 +369,12 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
   /// Stands in for the container when Riverpod does not provide one.
   static final Object _noContainer = Object();
 
+  /// Command targets whose provider is alive (added and not since removed).
+  /// They are never evicted: forgetting a live provider would give it a new
+  /// instanceId on its next event, so it would show up twice and stop
+  /// answering commands by name.
+  final Set<String> _liveInstanceIds = {};
+
   /// Display name → the instanceIds currently sharing it. A name with more
   /// than one live id is ambiguous: a command that targets it by name is
   /// rejected in favor of the exact instanceId.
@@ -417,13 +427,31 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
       provider: provider as Object,
       name: displayName,
     );
-    if (_commandTargets.length > _maxCommandTargets) {
+    _liveInstanceIds.add(instanceId);
+    // The cap bounds the disposed targets kept for repeat commands; live
+    // ones are bounded by the app itself.
+    if (_commandTargets.length - _liveInstanceIds.length >
+        _maxCommandTargets) {
       _evictOldestCommandTarget();
     }
   }
 
+  /// Evicts the oldest disposed target. Live targets passed on the way are
+  /// moved to the back, so the next search does not walk them again.
   void _evictOldestCommandTarget() {
-    final oldestId = _commandTargets.keys.first;
+    String? oldestId;
+    final passed = <String>[];
+    for (final id in _commandTargets.keys) {
+      if (!_liveInstanceIds.contains(id)) {
+        oldestId = id;
+        break;
+      }
+      passed.add(id);
+    }
+    for (final id in passed) {
+      _commandTargets[id] = _commandTargets.remove(id)!;
+    }
+    if (oldestId == null) return;
     final evicted = _commandTargets.remove(oldestId);
     if (evicted == null) return;
     // Keep the name index and instance-id map consistent with the eviction
@@ -884,9 +912,12 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
       }
       // A removal calls didUnmountProvider right after this; a recompute
       // does not. Decide once the current synchronous work is over.
-      _pendingDisposals.add(
-        (data: data, key: _disposalKey(context), isAlive: () => true),
-      );
+      _pendingDisposals.add((
+        data: data,
+        key: _disposalKey(context),
+        isAlive: () => true,
+        isHeld: null,
+      ));
       scheduleMicrotask(_flushPendingDisposals);
       return;
     }
@@ -899,9 +930,13 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
       _postDisposed(data, isStateReset: isCommandReset);
       return;
     }
-    _pendingDisposals.add(
-      (data: data, key: null, isAlive: () => element.mounted == true),
-    );
+    _pendingDisposals.add((
+      data: data,
+      key: null,
+      // ignore: avoid_dynamic_calls
+      isAlive: () => element.mounted == true,
+      isHeld: () => _stillHeld(container, provider, element),
+    ));
     // pump() completes once Riverpod has run its scheduled rebuilds. Riverpod
     // schedules this one only after the observers return, hence the microtask.
     scheduleMicrotask(() {
@@ -929,15 +964,20 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
   /// Posts the deferred disposals that can be classified now. Unless [force],
   /// a Riverpod 2.x element that is not mounted stays pending: it may still be
   /// waiting for its rebuild (a dependency change disposes it before the
-  /// dependency's own update is reported).
+  /// dependency's own update is reported). With [force] (Riverpod has run its
+  /// scheduled work), one its container still holds is alive too: an
+  /// invalidated provider nothing listens to waits there for its next read.
+  /// Asking earlier would keep an autoDispose one that is about to be removed
+  /// without another callback.
   void _flushPendingDisposals({bool force = false}) {
     for (var i = 0; i < _pendingDisposals.length;) {
       final pending = _pendingDisposals[i];
-      final isAlive = pending.isAlive();
+      var isAlive = pending.isAlive();
       if (!isAlive && !force) {
         i++;
         continue;
       }
+      if (!isAlive) isAlive = pending.isHeld?.call() ?? false;
       _pendingDisposals.removeAt(i);
       _postDisposed(pending.data, isStateReset: isAlive);
     }
@@ -947,6 +987,10 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
     Map<String, Object?> data, {
     required bool isStateReset,
   }) {
+    final instanceId = data['instanceId'];
+    if (!isStateReset && instanceId is String) {
+      _liveInstanceIds.remove(instanceId);
+    }
     _postEvent(
       'provider_disposed',
       // Numbered when posted, so a deferred event keeps `seq` in post order.
@@ -982,6 +1026,24 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
   /// Cache of Riverpod 2.x elements per container: an element survives
   /// recomputes, so the container is searched once per instance.
   final Expando<Object> _elements = Expando<Object>();
+
+  /// Riverpod 2.x: whether [container] still holds [element] for [provider].
+  /// An invalidated provider that nothing listens to is not mounted, yet it
+  /// stays in its container until it is read again and rebuilds; only a real
+  /// removal takes it out. A disposed container keeps its elements but
+  /// refuses reads, which tells the two apart.
+  bool _stillHeld(dynamic container, dynamic provider, dynamic element) {
+    try {
+      // ignore: avoid_dynamic_calls
+      if (container.exists(provider) != true) return false;
+      // Only reached while the element exists, so this returns it without
+      // creating or rebuilding anything.
+      // ignore: avoid_dynamic_calls
+      return identical(container.readProviderElement(provider), element);
+    } catch (_) {
+      return false;
+    }
+  }
 
   dynamic _findElement(dynamic container, dynamic provider) {
     if (container == null) return null;
