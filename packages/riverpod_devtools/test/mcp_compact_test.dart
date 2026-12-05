@@ -433,6 +433,10 @@ void main() {
     });
 
     test('one event, raw events, and nothing to anchor', () {
+      expect(
+        logsTimeNote([{'ts': 1500}, {'ts': 1900}], 6000),
+        contains('these events were all 4s ago'),
+      );
       expect(logsTimeNote([{'ts': 1000}], 6000), contains('5s ago'));
       expect(logsTimeNote([{'timestamp': 1000}], 6000), contains('5s ago'));
       expect(logsTimeNote([], 6000), isNull);

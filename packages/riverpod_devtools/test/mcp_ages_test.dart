@@ -83,7 +83,7 @@ void main() {
     expect(jsonDecode(texts.first), hasLength(2));
     final note = texts.singleWhere((t) => t.startsWith('Now:'));
     expect(note, startsWith('Now: 64000 '));
-    expect(note, contains('from 1m ago to 1m ago'));
+    expect(note, contains('these events were all 1m ago'));
   });
 
   test('an app that does not send its clock gets no ages', () async {

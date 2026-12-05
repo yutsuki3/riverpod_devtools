@@ -159,7 +159,8 @@ error state that is refreshing, and a throwing toString() becomes a
 placeholder. An `AsyncValue`'s fields (`value`, `error`, `stackTrace`,
 `progress`) are read from the object, not parsed from its toString(), so an
 error message with a comma stays whole; the wire shape
-(`value: {value: …}` / `{error:, stackTrace:}` / `{}`) is the same. `compactValue` prefers `totalItems` when summarizing a truncated
+(`value: {value: …}` / `{error:, stackTrace:}` / `{}`) is the same.
+`compactValue` prefers `totalItems` when summarizing a truncated
 collection so the reported count is the true size.
 
 ## Commands

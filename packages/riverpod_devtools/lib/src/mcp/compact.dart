@@ -424,10 +424,13 @@ String? logsTimeNote(List<Object?> events, int now) {
     if (newest == null || ts > newest) newest = ts;
   }
   if (oldest == null || newest == null) return null;
+  final from = formatAge(now - oldest);
+  final to = formatAge(now - newest);
   final span = oldest == newest
-      ? 'the event was ${formatAge(now - newest)} ago'
-      : 'these events range from ${formatAge(now - oldest)} ago to '
-          '${formatAge(now - newest)} ago';
+      ? 'the event was $to ago'
+      : from == to
+          ? 'these events were all $to ago'
+          : 'these events range from $from ago to $to ago';
   return 'Now: $now (epoch ms on the app\'s clock, the same clock as "ts", '
       '"since" and "until"); $span.';
 }
