@@ -1,3 +1,16 @@
+## Unreleased
+
+- **Fix: an app with more than ~2,000 providers no longer loses track of live
+  ones.** Past that count, a provider that was still alive got a new id on its
+  next change: DevTools and `get_provider_state` showed it twice (one copy
+  frozen at an old value), and commands by name (Invalidate, Refresh,
+  `set_provider_value`) answered that it was unknown. Only disposed providers
+  are forgotten now.
+- **Fix (Riverpod 2.x): a provider nothing listens to stays listed when a
+  dependency changes.** Riverpod keeps it until it is read again, but it was
+  reported as disposed and dropped from DevTools and `get_provider_state`. It
+  now shows as a state reset, like any other recompute.
+
 ## 1.4.1
 
 - **Fix: the DevTools extension ships with all of its files again.** The
