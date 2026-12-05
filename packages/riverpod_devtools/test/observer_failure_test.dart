@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod_devtools/riverpod_devtools.dart';
+import 'package:riverpod_devtools/src/mcp/compact.dart';
 
 void main() {
   setUp(() => RiverpodDevToolsRegistry.instance.clear());
@@ -33,6 +34,32 @@ void main() {
     expect(error['message'], contains('boom'));
     expect(error['stackTrace'], isA<String>());
     expect((error['stackTrace'] as String), isNotEmpty);
+  });
+
+  testWidgets('the compact log links the failure to its AsyncError update',
+      (tester) async {
+    final observer = RiverpodDevToolsObserver();
+    final container = ProviderContainer(observers: [observer]);
+    addTearDown(container.dispose);
+
+    final failingProvider = FutureProvider<int>(
+      (ref) async => throw StateError('fetch failed, retry later: code 503'),
+      name: 'failingProvider',
+    );
+
+    container.listen(failingProvider, (_, __) {});
+    await tester.pump(const Duration(milliseconds: 150));
+
+    final events = compactEvents(observer.bufferedEventsForTesting);
+    final failed = events.singleWhere((e) => e['type'] == 'failed');
+    final update = events.lastWhere(
+      (e) =>
+          e['type'] == 'updated' &&
+          (e['value'] as Map?)?['asyncState'] == 'error',
+    );
+    expect(failed['sameFailureAs'], update['seq']);
+    expect((update['value'] as Map)['error'],
+        'Bad state: fetch failed, retry later: code 503');
   });
 
   testWidgets('a synchronously throwing provider produces a failed event',

@@ -346,6 +346,135 @@ void main() {
           (summarizeEvents(events)['providers'] as List).cast<Map>();
       expect(providers.single['lastValue'], 'newest');
     });
+
+    group('status says where each provider stands after its last event', () {
+      String? statusAfter(List<Map<String, Object?>> kinds) {
+        final events = [
+          for (final kind in kinds) {'provider': 'a', ...kind},
+        ];
+        final providers =
+            (summarizeEvents(events)['providers'] as List).cast<Map>();
+        return providers.single['status'] as String?;
+      }
+
+      test('active after added / updated', () {
+        expect(statusAfter([{'type': 'provider_added'}]), 'active');
+        expect(
+          statusAfter([
+            {'type': 'provider_added'},
+            {'type': 'provider_updated'},
+          ]),
+          'active',
+        );
+      });
+
+      test('failed after a failure, active again once it recovers', () {
+        expect(
+          statusAfter([
+            {'type': 'provider_added'},
+            {'type': 'provider_failed'},
+          ]),
+          'failed',
+        );
+        expect(
+          statusAfter([
+            {'type': 'provider_failed'},
+            {'type': 'provider_updated'},
+          ]),
+          'active',
+        );
+      });
+
+      test('disposed after a removal, even though lastValue remains', () {
+        final events = [
+          {
+            'type': 'provider_added',
+            'provider': 'a',
+            'value': serializeValue(1),
+          },
+          {'type': 'provider_disposed', 'provider': 'a'},
+        ];
+        final entry =
+            (summarizeEvents(events)['providers'] as List).single as Map;
+        expect(entry['status'], 'disposed');
+        expect(entry['lastValue'], 1);
+      });
+
+      test('a recompute (stateReset) keeps it active', () {
+        expect(
+          statusAfter([
+            {'type': 'provider_added'},
+            {'type': 'provider_disposed', 'stateReset': true},
+          ]),
+          'active',
+        );
+      });
+
+      test('list order decides, not seq (seqs of observers differ)', () {
+        expect(
+          statusAfter([
+            {'type': 'provider_added', 'seq': 9},
+            {'type': 'provider_disposed', 'seq': 2},
+          ]),
+          'disposed',
+        );
+      });
+    });
+  });
+
+  group('compactEvents links a failure to its AsyncError update', () {
+    Map<String, Object?> update(int seq, Object? value, {String p = 'a'}) => {
+          'seq': seq,
+          'type': 'provider_updated',
+          'provider': p,
+          'previousValue': serializeValue(const AsyncLoading<int>()),
+          'newValue': serializeValue(value),
+        };
+    Map<String, Object?> failure(int seq, String message, {String p = 'a'}) =>
+        {
+          'seq': seq,
+          'type': 'provider_failed',
+          'provider': p,
+          'error': {'type': 'StateError', 'message': message},
+        };
+    final error = AsyncError<int>(StateError('a, b'), StackTrace.empty);
+
+    test('the failure right after an update to the same error', () {
+      final events = compactEvents([
+        update(2, error),
+        failure(3, 'Bad state: a, b'),
+      ]);
+      expect(events[1]['sameFailureAs'], 2);
+      expect(events[0].containsKey('sameFailureAs'), isFalse);
+    });
+
+    test('not for a different message, value or provider', () {
+      for (final events in [
+        [update(2, error), failure(3, 'Bad state: other')],
+        [update(2, const AsyncData<int>(1)), failure(3, 'Bad state: a, b')],
+        [update(2, error, p: 'b'), failure(3, 'Bad state: a, b')],
+        [failure(3, 'Bad state: a, b')],
+      ]) {
+        expect(compactEvents(events).last.containsKey('sameFailureAs'),
+            isFalse);
+      }
+    });
+
+    test('only the previous event of that provider counts', () {
+      final events = compactEvents([
+        update(2, error),
+        update(3, const AsyncData<int>(1), p: 'b'),
+        failure(4, 'Bad state: a, b'),
+      ]);
+      expect(events.last['sameFailureAs'], 2);
+
+      final later = compactEvents([
+        update(2, error),
+        update(3, const AsyncData<int>(1)),
+        failure(4, 'Bad state: a, b'),
+      ]);
+      expect(later.last.containsKey('sameFailureAs'), isFalse);
+    });
   });
 
   group('compactStateEntry', () {

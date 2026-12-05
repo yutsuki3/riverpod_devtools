@@ -282,10 +282,47 @@ Map<String, Object?>? _compactError(Object? error) {
 }
 
 /// Maps a raw event list to compact events.
-List<Map<String, Object?>> compactEvents(List<Object?> events) => [
-      for (final e in events)
-        if (e is Map) compactEvent(e.cast<Object?, Object?>()),
-    ];
+///
+/// An async provider that throws is recorded twice: an `updated` event to
+/// its AsyncError, then a `failed` event for the same error. Read alone,
+/// that looks like two failures, so such a `failed` event carries
+/// `sameFailureAs`: the seq of the update it repeats.
+List<Map<String, Object?>> compactEvents(List<Object?> events) {
+  final out = <Map<String, Object?>>[];
+  // The previous raw event of each instance, in list (arrival) order.
+  final previous = <(Object?, Object?), Map<Object?, Object?>>{};
+  for (final e in events) {
+    if (e is! Map) continue;
+    final event = e.cast<Object?, Object?>();
+    final compact = compactEvent(event);
+    final key = (event['provider'], event['instanceId']);
+    final before = previous[key];
+    if (compact['type'] == 'failed' && before != null) {
+      final seq = _sameFailureSeq(before, event);
+      if (seq != null) compact['sameFailureAs'] = seq;
+    }
+    previous[key] = event;
+    out.add(compact);
+  }
+  return out;
+}
+
+/// The seq of [before] when it is an update to an AsyncError with the same
+/// message as the failure [failed], else null.
+Object? _sameFailureSeq(
+  Map<Object?, Object?> before,
+  Map<Object?, Object?> failed,
+) {
+  if (_shortType(before['type']) != 'updated') return null;
+  final value = before['newValue'];
+  if (value is! Map || value['asyncState'] != 'error') return null;
+  final fields = value['value'];
+  final error = failed['error'];
+  if (fields is! Map || error is! Map) return null;
+  final message = error['message'];
+  if (message == null || fields['error'] != message) return null;
+  return before['seq'];
+}
 
 /// Aggregates a raw event list into a per-provider summary — counts by kind,
 /// plus each provider's most recent value — so an AI can grasp "what
@@ -332,20 +369,30 @@ class _ProviderTally {
   int _lastSeq = -1;
   Object? _lastValue;
 
+  /// Where the provider stands after its last event in the list: `active`,
+  /// `failed`, or `disposed` (removed; a disposal with `stateReset` is a
+  /// recompute, so it stays active). List order, not seq: seqs of
+  /// different observers do not compare.
+  String? _status;
+
   int get total => added + updated + failed + disposed;
 
   void record(Map<Object?, Object?> event) {
     switch (_shortType(event['type'])) {
       case 'added':
         added++;
+        _status = 'active';
         _maybeValue(event, event['value']);
       case 'updated':
         updated++;
+        _status = 'active';
         _maybeValue(event, event['newValue']);
       case 'failed':
         failed++;
+        _status = 'failed';
       case 'disposed':
         disposed++;
+        _status = event['stateReset'] == true ? 'active' : 'disposed';
     }
   }
 
@@ -365,6 +412,7 @@ class _ProviderTally {
   Map<String, Object?> toJson({required bool shared}) => {
         'provider': name,
         if (shared && instanceId != null) 'instanceId': instanceId,
+        if (_status != null) 'status': _status,
         if (added > 0) 'added': added,
         if (updated > 0) 'updated': updated,
         if (failed > 0) 'failed': failed,

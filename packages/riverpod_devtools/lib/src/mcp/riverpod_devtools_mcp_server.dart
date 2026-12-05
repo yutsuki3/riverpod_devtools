@@ -77,8 +77,10 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
 
   static final _logsViewProperty = Schema.string(
     description:
-        'compact (default): slim events. summary: per-provider counts + '
-        'latest value, no stream. full: raw events (full value trees, stack '
+        'compact (default): slim events. summary: per-provider counts, '
+        '"status" after its last event (active / failed / disposed — a '
+        'disposed provider\'s lastValue is what it held before) + latest '
+        'value, no stream. full: raw events (full value trees, stack '
         'traces, dep metadata). Every view keeps only the newest events '
         'that fit in about 40k characters; a note says how to read older '
         'ones.',
@@ -128,7 +130,9 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
         'a monotonic "seq"; updated events may carry "triggeredBy" (the '
         'inferred dependency change that caused the rebuild); a disposed '
         'event with "stateReset": true means it only recomputed and is '
-        'still alive. Buffer holds '
+        'still alive. An async provider\'s error is logged twice: an updated '
+        'event to the AsyncError, then a failed event whose "sameFailureAs" '
+        'names that update\'s seq — one failure, not two. Buffer holds '
         'up to 1000 events — narrow with the filters below. To follow along, '
         'poll with "sinceSeq" = the highest seq you have seen. "ts" is epoch '
         'ms on the app\'s clock; a note gives that clock\'s "Now" and how long '
