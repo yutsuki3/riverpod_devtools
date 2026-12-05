@@ -49,6 +49,15 @@ JsonDiffNode _diff(
     return _wholeSubtree(key, oldValue, JsonDiffKind.removed, isNew: false);
   }
 
+  // Nothing on one side (e.g. a loading AsyncValue) against a structure on
+  // the other: the structure was added or removed as a whole.
+  if (oldValue == null && (newValue is Map || newValue is List)) {
+    return _wholeSubtree(key, newValue, JsonDiffKind.added, isNew: true);
+  }
+  if (newValue == null && (oldValue is Map || oldValue is List)) {
+    return _wholeSubtree(key, oldValue, JsonDiffKind.removed, isNew: false);
+  }
+
   if (oldValue is Map && newValue is Map) {
     final children = <JsonDiffNode>[];
     // Preserve old-side key order first, then any new-only keys.

@@ -45,8 +45,8 @@ void main() {
       };
 
   for (final (key, expected) in [
-    ('items', '[10000 items]'),
-    ('entries', '{10000 entries}'),
+    ('items', '[10,000 items]'),
+    ('entries', '{10,000 entries}'),
   ]) {
     test('a truncated collection ($key) is summarized with its true size', () {
       final value = truncated(key, 10000);

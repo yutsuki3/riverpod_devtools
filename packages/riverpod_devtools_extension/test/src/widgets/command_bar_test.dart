@@ -6,11 +6,17 @@ import 'package:riverpod_devtools_extension/src/models/provider_info.dart';
 import 'package:riverpod_devtools_extension/src/providers/inspector_notifier.dart';
 import 'package:riverpod_devtools_extension/src/widgets/detail_panel/detail_panel.dart';
 
-ProviderInfo _provider(String name, {ProviderStatus? status}) => ProviderInfo(
+ProviderInfo _provider(
+  String name, {
+  ProviderStatus? status,
+  Map<String, dynamic>? lastError,
+}) =>
+    ProviderInfo(
       id: name.hashCode.toString(),
       name: name,
       value: const {'type': 'int', 'value': 1},
       status: status ?? ProviderStatus.active,
+      lastError: lastError,
     );
 
 void main() {
@@ -198,5 +204,18 @@ void main() {
 
       expect(calls, 0, reason: 'disposed providers cannot be invalidated');
     });
+  });
+
+  testWidgets('a provider whose last build threw is shown as Failed',
+      (tester) async {
+    await pump(
+      tester,
+      providers: [
+        _provider('userProvider', lastError: const {'message': 'boom'}),
+      ],
+      select: 'userProvider',
+    );
+    expect(find.text('Failed'), findsOneWidget);
+    expect(find.text('Active'), findsNothing);
   });
 }

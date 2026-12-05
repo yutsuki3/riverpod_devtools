@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:riverpod_devtools_extension/src/utils/color_utils.dart';
+import 'package:riverpod_devtools_extension/src/utils/value_summary.dart';
 
 /// A widget that displays JSON data in a tree structure with expand/collapse
 class JsonTreeView extends StatefulWidget {
@@ -79,13 +80,8 @@ class _JsonTreeViewState extends State<JsonTreeView> {
           final dynamic rawValue = entry.value;
 
           // Check if the value is a \"wrapped\" metadata Map
-          final bool isWrapped = rawValue is Map<String, dynamic> &&
-              (rawValue.containsKey('type') ||
-                  rawValue.containsKey('value') ||
-                  rawValue.containsKey('entity') ||
-                  rawValue.containsKey('items') ||
-                  rawValue.containsKey('entries') ||
-                  rawValue.containsKey('string'));
+          final bool isWrapped =
+              rawValue is Map<String, dynamic> && isWrappedValue(rawValue);
 
           dynamic displayValue = rawValue;
           String? displayType;
@@ -209,12 +205,7 @@ class _JsonTreeViewState extends State<JsonTreeView> {
   Widget _buildExpandedValue(dynamic value, String parentKey) {
     if (value is Map) {
       final map = value as Map<String, dynamic>;
-      final bool isWrapped = map.containsKey('type') ||
-          map.containsKey('value') ||
-          map.containsKey('entity') ||
-          map.containsKey('items') ||
-          map.containsKey('entries') ||
-          map.containsKey('string');
+      final bool isWrapped = isWrappedValue(map);
 
       dynamic unwrappedValue = map; // Start with the original map
 
@@ -246,12 +237,7 @@ class _JsonTreeViewState extends State<JsonTreeView> {
         // (e.g., if the 'value' key itself contained a wrapped object)
         final unwrappedMap = unwrappedValue as Map<String, dynamic>;
         final bool isUnwrappedValueStillWrapped =
-            unwrappedMap.containsKey('type') ||
-                unwrappedMap.containsKey('string') ||
-                unwrappedMap.containsKey('value') ||
-                unwrappedMap.containsKey('entity') ||
-                unwrappedMap.containsKey('items') ||
-                unwrappedMap.containsKey('entries');
+            isWrappedValue(unwrappedMap);
 
         Map<String, dynamic> displayMap;
 
@@ -300,13 +286,8 @@ class _JsonTreeViewState extends State<JsonTreeView> {
           final dynamic rawItem = displayList[index];
 
           // Check if the item is a \"wrapped\" metadata Map
-          final bool isWrapped = rawItem is Map<String, dynamic> &&
-              (rawItem.containsKey('type') ||
-                  rawItem.containsKey('value') ||
-                  rawItem.containsKey('entity') ||
-                  rawItem.containsKey('items') ||
-                  rawItem.containsKey('entries') ||
-                  rawItem.containsKey('string'));
+          final bool isWrapped =
+              rawItem is Map<String, dynamic> && isWrappedValue(rawItem);
 
           dynamic displayItem = rawItem;
           String? displayType;
@@ -716,8 +697,9 @@ class _JsonTreeViewState extends State<JsonTreeView> {
   String _formatValue(dynamic value, {int? totalItems}) {
     if (value == null) return 'null';
 
-    // If it's a wrapped metadata map, try to get the original string or a summary
-    if (value is Map<String, dynamic>) {
+    // A serializer wrapper: show what it holds. App data that happens to
+    // have a `value` or `string` key is counted like any other map below.
+    if (value is Map<String, dynamic> && isWrappedValue(value)) {
       if (value.containsKey('string')) {
         return value['string'] as String;
       }
@@ -731,13 +713,13 @@ class _JsonTreeViewState extends State<JsonTreeView> {
         if (val is Map) return '{${val.length} fields}';
         return _formatValue(val);
       }
-      return '{${totalItems ?? value.length} keys}';
+      return '{${formatCount(totalItems ?? value.length)} keys}';
     }
 
     if (value is String) return '"$value"';
     if (value is num || value is bool) return value.toString();
-    if (value is List) return '[${totalItems ?? value.length} items]';
-    if (value is Map) return '{${totalItems ?? value.length} keys}';
+    if (value is List) return '[${formatCount(totalItems ?? value.length)} items]';
+    if (value is Map) return '{${formatCount(totalItems ?? value.length)} keys}';
     return value.toString();
   }
 }

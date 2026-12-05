@@ -208,4 +208,70 @@ void main() {
       );
     });
   });
+
+  group('AsyncValue in a brief', () {
+    test('data is the value itself, an error its message', () {
+      final data = buildProviderBrief(
+        _info(value: {
+          'type': 'AsyncData<int>',
+          'value': {'value': 7},
+          'asyncState': 'data',
+        }),
+        usedBy: const [],
+        events: const [],
+      );
+      expect(data, contains('### Current value\n```json\n7'));
+
+      final error = buildProviderBrief(
+        _info(value: {
+          'type': 'AsyncError<int>',
+          'value': {
+            'error': 'Bad state: boom',
+            'stackTrace': {'type': '#0      main', 'value': <String, dynamic>{}},
+          },
+          'asyncState': 'error',
+        }),
+        usedBy: const [],
+        events: const [],
+      );
+      expect(error, contains('"Bad state: boom"'));
+      expect(error, isNot(contains('#0      main')));
+    });
+
+    test('app data keeps a field named type', () {
+      final text = buildProviderBrief(
+        _info(value: {
+          'type': 'Account',
+          'value': {'type': 'admin', 'name': 'Ann'},
+        }),
+        usedBy: const [],
+        events: const [],
+      );
+      expect(text, contains('"type": "admin"'));
+    });
+  });
+
+  test('a loading value is named as such, not as null', () {
+    final loading = {
+      'type': 'AsyncLoading<int>',
+      'value': <String, dynamic>{},
+      'asyncState': 'loading',
+    };
+    final text = buildProviderBrief(
+      _info(value: loading),
+      usedBy: const [],
+      events: [
+        ProviderEvent(
+          type: EventType.added,
+          providerId: '1',
+          providerName: 'counterProvider',
+          value: loading,
+          timestamp: DateTime(2026),
+        ),
+      ],
+    );
+    expect(text, contains('- Type: AsyncLoading<int> (loading)'));
+    expect(text, contains(': loading'));
+  });
 }
+

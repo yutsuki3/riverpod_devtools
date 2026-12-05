@@ -5,14 +5,21 @@ import 'package:riverpod_devtools_extension/src/models/provider_info.dart';
 import 'package:riverpod_devtools_extension/src/providers/inspector_notifier.dart';
 import 'package:riverpod_devtools_extension/src/widgets/provider_list/provider_list_panel.dart';
 
-ProviderInfo _provider(String name, {String? family, String? argument}) =>
+ProviderInfo _provider(
+  String name, {
+  String? family,
+  String? argument,
+  bool failed = false,
+  bool disposed = false,
+}) =>
     ProviderInfo(
       id: name.hashCode.toString(),
       name: name,
       value: const {'type': 'int', 'value': 1},
-      status: ProviderStatus.active,
+      status: disposed ? ProviderStatus.disposed : ProviderStatus.active,
       family: family,
       argument: argument,
+      lastError: failed ? const {'message': 'boom'} : null,
     );
 
 void main() {
@@ -329,6 +336,37 @@ void main() {
           rect.bottom,
           lessThanOrEqualTo(
               tester.view.physicalSize.height / tester.view.devicePixelRatio));
+    });
+  });
+
+  group('ProviderListPanel order', () {
+    double top(WidgetTester tester, String text) =>
+        tester.getTopLeft(find.text(text)).dy;
+
+    testWidgets('failed first, disposed last, otherwise first appearance',
+        (tester) async {
+      await pumpPanel(tester, providers: [
+        _provider('gone', disposed: true),
+        _provider('a'),
+        _provider('broken', failed: true),
+        _provider('b'),
+      ]);
+      final order = ['broken', 'a', 'b', 'gone'];
+      for (var i = 1; i < order.length; i++) {
+        expect(top(tester, order[i - 1]), lessThan(top(tester, order[i])),
+            reason: '${order[i - 1]} before ${order[i]}');
+      }
+    });
+
+    testWidgets('a family with a failed instance rises, and that instance '
+        'leads it', (tester) async {
+      await pumpPanel(tester, providers: [
+        _provider('a'),
+        _provider('item(1)', family: 'item', argument: '1'),
+        _provider('item(2)', family: 'item', argument: '2', failed: true),
+      ]);
+      expect(top(tester, 'item'), lessThan(top(tester, 'a')));
+      expect(top(tester, '(2)'), lessThan(top(tester, '(1)')));
     });
   });
 }

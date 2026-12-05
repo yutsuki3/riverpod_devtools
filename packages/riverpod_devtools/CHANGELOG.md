@@ -18,6 +18,34 @@
   dependency changes.** Riverpod keeps it until it is read again, but it was
   reported as disposed and dropped from DevTools and `get_provider_state`. It
   now shows as a state reset, like any other recompute.
+- **DevTools shows a value, not how it was sent.** Current State and the
+  event log listed the serializer's wrapper (`type`, `items`, `truncated`,
+  `totalItems`, `lossy`) as if it were fields. Now the type and async state
+  sit on one line (`List<int>`, `first 100 of 10,000`, `data · refreshing`)
+  above the value itself. A collection shows its first 10 elements until
+  "Show all", and sizes have thousands separators.
+- **An AsyncValue shows what it holds.** The fields of its data, its error
+  message, or nothing while it loads, instead of a `value:` row to expand or
+  an empty `{}`. The event log reads the same way: `loading → {condition:
+  sunny}` and `error: …` instead of `{} → {value: …}`.
+- **The value diff compares the data.** `itemCount: 2 → 3` instead of the
+  same change under a `value` level (two for an AsyncValue). A type change
+  such as `AsyncLoading<User> → AsyncData<User>` gets a line of its own.
+- **Copy for AI matches what DevTools shows.** The value is plain data with
+  a `Type:` line (`AsyncLoading<User> (loading)`), so a loading value no
+  longer reads as `{}`, and an error is its message rather than a garbled
+  stack trace.
+- **Fix: fields named `type`, `value` or `string` are shown as fields.** A
+  nested `toJson()` map such as `{type: admin, name: Ann}` or `{value: 5,
+  unit: kg}` was taken for the serializer's wrapper: its `type` became a type
+  label and vanished when expanded, and the collapsed row read `5`.
+- **A provider whose last build threw is marked Failed, not Active.** Its
+  Current State no longer repeats the error text that the Error section
+  right below already shows.
+- **The provider list puts failed providers first and disposed ones last.**
+  A family moves up with its failed instance. Otherwise rows keep the order
+  they appeared in, so they only move when a provider fails, recovers or is
+  disposed.
 
 ## 1.4.1
 

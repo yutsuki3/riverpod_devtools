@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../models/event_type.dart';
 import '../models/provider_event.dart';
 import '../models/provider_info.dart';
+import 'value_summary.dart';
 
 /// Longest value text (JSON) included in a brief; longer values are cut and
 /// flagged so a pasted brief stays small enough for an AI chat.
@@ -33,6 +34,13 @@ String buildProviderBrief(
   }
 
   final (valueText, lossy) = _valueText(provider.value);
+  // The value below is plain data; its type and async state say what a
+  // `null` means (still loading, or a real null).
+  final type = provider.value['type'];
+  final asyncState = provider.value['asyncState'];
+  if (type != null) {
+    out.writeln('- Type: $type${asyncState != null ? ' ($asyncState)' : ''}');
+  }
   out
     ..writeln()
     ..writeln('### Current value${lossy ? ' (truncated)' : ''}')
@@ -134,12 +142,14 @@ String _eventLine(ProviderEvent event) {
 
 String _short(Map<String, dynamic>? value) {
   if (value == null) return 'null';
-  final text = jsonEncode(_unwrap(value));
+  if (asyncContent(value)?.has == false) return '${value['asyncState']}';
+  final text = jsonEncode(plainValue(value));
   return text.length > 120 ? '${text.substring(0, 120)}…' : text;
 }
 
 (String, bool) _valueText(Map<String, dynamic> value) {
-  final unwrapped = _unwrap(value);
+  // The same plain data the UI shows and diffs.
+  final unwrapped = plainValue(value);
   final text = const JsonEncoder.withIndent('  ').convert(unwrapped);
   final tooLong = text.length > _maxValueChars;
   final lossy = tooLong || _isLossy(value);
@@ -152,21 +162,4 @@ bool _isLossy(Object? node) {
   }
   if (node is List) return node.any(_isLossy);
   return false;
-}
-
-/// Strips the serializer's `{type, string, items, entries, value}` wrappers
-/// down to plain JSON: scalars stay as-is, collections become lists / maps.
-Object? _unwrap(Object? node) {
-  if (node is List) return node.map(_unwrap).toList();
-  if (node is! Map) return node;
-  if (node.containsKey('entries')) {
-    return {
-      for (final entry in (node['entries'] as List).whereType<Map>())
-        '${entry['key']}': _unwrap(entry['value']),
-    };
-  }
-  if (node.containsKey('items')) return _unwrap(node['items']);
-  if (node.containsKey('value')) return _unwrap(node['value']);
-  if (node.containsKey('string')) return node['string'];
-  return node.map((k, v) => MapEntry('$k', _unwrap(v)));
 }

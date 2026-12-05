@@ -19,6 +19,10 @@ class JsonDiffView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rows = <Widget>[];
+    if (root.isLeaf) {
+      // A scalar value (an int, a string): the root is the only line.
+      _build(context, root, 0, rows);
+    }
     for (final child in root.children) {
       _build(context, child, 0, rows);
     }

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../models/provider_info.dart';
@@ -150,14 +152,35 @@ class _ProviderListPanelState extends State<ProviderListPanel> {
 
   /// Groups [providers] into display rows: a family with 2+ instances gets
   /// a collapsible header followed by its (optionally hidden) instances;
-  /// everything else is a plain provider row. First-appearance order is
-  /// preserved.
+  /// everything else is a plain provider row.
+  ///
+  /// Rows that need attention come first: failed providers, then active
+  /// ones, then disposed ones. A family ranks by its most urgent instance.
+  /// Within a rank the order is first appearance, so a row only moves when
+  /// its provider fails, recovers or is disposed.
   List<_ListRow> _buildRows(List<ProviderInfo> providers) {
     final families = <String, List<ProviderInfo>>{};
     for (final p in providers) {
       if (p.family != null) {
         families.putIfAbsent(p.family!, () => []).add(p);
       }
+    }
+    final familyRank = {
+      for (final MapEntry(:key, :value) in families.entries)
+        if (value.length > 1) key: value.map(attentionRank).reduce(math.min),
+    };
+    int rank(ProviderInfo p) => familyRank[p.family] ?? attentionRank(p);
+
+    final position = Map<ProviderInfo, int>.identity()
+      ..addAll({for (final (i, p) in providers.indexed) p: i});
+    int compare(ProviderInfo a, ProviderInfo b, int Function(ProviderInfo) by) {
+      final byRank = by(a).compareTo(by(b));
+      return byRank != 0 ? byRank : position[a]!.compareTo(position[b]!);
+    }
+
+    providers = [...providers]..sort((a, b) => compare(a, b, rank));
+    for (final instances in families.values) {
+      instances.sort((a, b) => compare(a, b, attentionRank));
     }
 
     final rows = <_ListRow>[];
@@ -623,4 +646,11 @@ class _ProviderListTileState extends State<_ProviderListTile> {
 String _formatBadgeDuration(Duration d) {
   if (d.inMilliseconds < 1000) return '${d.inMilliseconds}ms';
   return '${(d.inMilliseconds / 1000).toStringAsFixed(1)}s';
+}
+
+/// Where a provider sorts in the list: 0 failed, 1 active, 2 disposed.
+@visibleForTesting
+int attentionRank(ProviderInfo provider) {
+  if (provider.lastError != null) return 0;
+  return provider.status == ProviderStatus.active ? 1 : 2;
 }
