@@ -1,3 +1,15 @@
+## Unreleased
+
+- **MCP values keep their type and lose the nesting.** In the compact views
+  (the default), numbers and booleans are now JSON numbers and booleans
+  (`4`, `true`) instead of strings (`"4"`, `"true"`), so an AI can tell them
+  from string values. An `AsyncValue` is one flat object:
+  `{"asyncState": "data", "value": 23}` instead of
+  `{"asyncState": "data", "value": {"value": 23}}`, `{"asyncState": "loading"}`
+  without an empty `value`, and `{"asyncState": "error", "error": "…"}`
+  without the stack trace (`view: "full"` still has it). The DevTools UI and
+  `view: "full"` are unchanged.
+
 ## 1.5.0
 
 - **MCP results fit an AI client's limit, however large the app.**

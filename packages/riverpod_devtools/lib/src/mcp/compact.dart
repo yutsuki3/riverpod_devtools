@@ -21,24 +21,45 @@ const int _maxValueChars = 200;
 /// value, asyncState}` tree produced by `serializeValue` — to a concise form:
 /// a scalar or short string where possible, a small inline structure when it
 /// stays under [_maxValueChars], or a `Type(n)` / `{…n}` summary otherwise.
+/// Numbers and booleans come back as JSON numbers / booleans, not their
+/// string form, so `4` and `"4"` stay distinguishable.
 /// An `asyncState` (loading/data/error) is preserved as a wrapper, with
-/// `isLoading: true` when a data / error state is being refreshed.
+/// `isLoading: true` when a data / error state is being refreshed; its
+/// `value`, `error` and `progress` sit directly in that wrapper (the stack
+/// trace is dropped, as in compact failure events).
 Object? compactValue(Object? value) {
   if (value is! Map) return value;
 
   final asyncState = value['asyncState'];
   final reloading = value['isLoading'] == true;
   final lossy = value['lossy'] == true;
-  final core = _compactCore(value);
-  if (asyncState is String || lossy) {
+  if (asyncState is String) {
     return {
-      if (asyncState is String) 'asyncState': asyncState,
+      'asyncState': asyncState,
       if (reloading) 'isLoading': true,
       if (lossy) 'lossy': true,
-      'value': core,
+      ..._compactAsyncFields(value),
     };
   }
+  final core = _compactCore(value);
+  if (lossy) return {'lossy': true, 'value': core};
   return core;
+}
+
+/// The parts of an `AsyncValue`'s parsed toString() worth keeping: its
+/// `value`, `error` and `progress`. Riverpod prints them as
+/// `AsyncData<T>(value: …)`, `AsyncError<T>(error: …, stackTrace: …)` or
+/// `AsyncLoading<T>()`, which the serializer parses into a map. The stack
+/// trace, `isLoading` (already a flag) and anything else are dropped. When
+/// there is no parsed map (e.g. the toString() was too long to parse), the
+/// compacted form is kept under `value`.
+Map<String, Object?> _compactAsyncFields(Map<Object?, Object?> value) {
+  final parsed = value['value'];
+  if (parsed is! Map) return {'value': _compactCore(value)};
+  return {
+    for (final key in const ['value', 'error', 'progress'])
+      if (parsed.containsKey(key)) key: _capStructured(parsed[key]),
+  };
 }
 
 Object? _compactCore(Map<Object?, Object?> value) {
@@ -51,6 +72,8 @@ Object? _compactCore(Map<Object?, Object?> value) {
   // summary when it is too long to be worth the tokens.
   final string = value['string'];
   if (string is String) {
+    final scalar = _scalar(value['type'], string);
+    if (scalar != null) return scalar;
     if (string.length <= _maxValueChars) return string;
     final type = value['type'];
     if (value['items'] is List) {
@@ -70,6 +93,23 @@ Object? _compactCore(Map<Object?, Object?> value) {
   }
   return value['type'];
 }
+
+/// An `int` / `double` / `bool` back from the string form the serializer
+/// records it in, or null for any other type. A non-finite double (`NaN`,
+/// `Infinity`) has no JSON number, so it stays a string.
+Object? _scalar(Object? type, String string) => switch (type) {
+      'int' => int.tryParse(string),
+      'double' => switch (double.tryParse(string)) {
+          final double d when d.isFinite => d,
+          _ => null,
+        },
+      'bool' => switch (string) {
+          'true' => true,
+          'false' => false,
+          _ => null,
+        },
+      _ => null,
+    };
 
 /// The count to report for a collection summary. Prefers `totalItems` (the true
 /// size before the serializer capped it), falling back to the serialized
