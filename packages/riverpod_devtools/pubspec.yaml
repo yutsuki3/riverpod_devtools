@@ -1,6 +1,6 @@
 name: riverpod_devtools
 description: DevTools extension for Riverpod - inspect providers in real-time, now with MCP support for AI coding tools.
-version: 1.5.0
+version: 1.5.1
 repository: https://github.com/yutsuki3/riverpod_devtools
 homepage: https://github.com/yutsuki3/riverpod_devtools
 issue_tracker: https://github.com/yutsuki3/riverpod_devtools/issues
@@ -13,7 +13,7 @@ topics:
   - mcp
 
 screenshots:
-  - description: 'State Inspector: provider list with failed / hot / slow badges and family grouping, provider details with Activity, dependencies and Copy for AI, and the event log with value changes'
+  - description: 'State Inspector: provider list with failed / hot / slow badges and family grouping, provider details with Copy for AI, and the event log with value changes'
     path: example/screenshot_inspector.png
   - description: 'Dependency graph focused on a failing provider: watch/read edges to what it depends on, with its error in the details panel'
     path: example/screenshot_graph.png
