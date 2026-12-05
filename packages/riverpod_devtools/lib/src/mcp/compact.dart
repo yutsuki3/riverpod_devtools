@@ -68,12 +68,18 @@ Object? _compactCore(Map<Object?, Object?> value) {
     return _capStructured(value['value']);
   }
   // Collections keep both a `string` (toString) and structured items/entries.
-  // The toString is the most compact readable form; fall back to a count
-  // summary when it is too long to be worth the tokens.
+  // A small one is returned as JSON built from its items, so a list of
+  // classes has the same shape as one class and its numbers stay numbers;
+  // when that is too long the toString may still fit, and past that a count
+  // summary is all that is worth the tokens.
   final string = value['string'];
   if (string is String) {
     final scalar = _scalar(value['type'], string);
     if (scalar != null) return scalar;
+    final structured = _structuredCollection(value);
+    if (structured != null && _estimateLength(structured) <= _maxValueChars) {
+      return structured;
+    }
     if (string.length <= _maxValueChars) return string;
     final type = value['type'];
     if (value['items'] is List) {
@@ -92,6 +98,29 @@ Object? _compactCore(Map<Object?, Object?> value) {
     return '${value['type']}(${_collectionCount(value, 'entries')} entries)';
   }
   return value['type'];
+}
+
+/// A collection as JSON: its `items` as a list, or its `entries` as a map
+/// keyed by each key's toString(), every element compacted. Null when it is
+/// not a collection, was truncated, has too many elements to fit
+/// [_maxValueChars] anyway, or has two keys with the same text.
+Object? _structuredCollection(Map<Object?, Object?> value) {
+  if (value['truncated'] == true) return null;
+  // Each element costs at least two characters (itself and a separator).
+  bool tooMany(List list) => list.length * 2 > _maxValueChars;
+  if (value['items'] case final List items) {
+    if (tooMany(items)) return null;
+    return [for (final item in items) compactValue(item)];
+  }
+  if (value['entries'] case final List entries) {
+    if (tooMany(entries)) return null;
+    final map = <String, Object?>{
+      for (final entry in entries)
+        if (entry is Map) '${entry['key']}': compactValue(entry['value']),
+    };
+    return map.length == entries.length ? map : null;
+  }
+  return null;
 }
 
 /// An `int` / `double` / `bool` back from the string form the serializer

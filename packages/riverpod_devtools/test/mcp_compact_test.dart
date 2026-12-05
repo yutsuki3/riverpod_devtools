@@ -29,8 +29,44 @@ void main() {
       expect(compactValue(serializeValue(null)), isNull);
     });
 
-    test('collapses a small list to its toString', () {
-      expect(compactValue(serializeValue([1, 2, 3])), '[1, 2, 3]');
+    test('a small list is JSON with typed elements', () {
+      expect(compactValue(serializeValue([1, 2, 3])), [1, 2, 3]);
+      expect(compactValue(serializeValue(['1', true, null])), ['1', true, null]);
+      expect(compactValue(serializeValue(<int>{4, 5})), [4, 5]);
+      expect(compactValue(serializeValue(<int>[])), <Object?>[]);
+    });
+
+    test('a list of classes has the same shape as one class', () {
+      expect(compactValue(serializeValue([_Todo(1, 'a'), _Todo(2, 'b')])), [
+        {'id': 1, 'title': 'a'},
+        {'id': 2, 'title': 'b'},
+      ]);
+      expect(compactValue(serializeValue(_Todo(1, 'a'))),
+          {'id': 1, 'title': 'a'});
+    });
+
+    test('a small map is a JSON object keyed by the key text', () {
+      expect(compactValue(serializeValue({'a': 1, 2: [true]})), {
+        'a': 1,
+        '2': [true],
+      });
+    });
+
+    test('keys with the same text keep the toString form', () {
+      expect(compactValue(serializeValue({1: 'int', '1': 'string'})),
+          '{1: int, 1: string}');
+    });
+
+    test('a collection too long as JSON falls back to toString, then a count',
+        () {
+      // Long as JSON (every string quoted), short enough as toString.
+      final medium = List.filled(55, 'x');
+      final compact = compactValue(serializeValue(medium));
+      expect(compact, isA<String>());
+      expect(compact as String, startsWith('[x, x'));
+
+      final long = List.generate(40, (i) => _Todo(i, 'title $i'));
+      expect(compactValue(serializeValue(long)), 'List<_Todo>(40 items)');
     });
 
     test('summarizes a large collection instead of inlining it', () {
@@ -638,4 +674,14 @@ void gapNoteTests() {
       expect(note, contains('seq 10'));
     });
   });
+}
+
+class _Todo {
+  _Todo(this.id, this.title);
+
+  final int id;
+  final String title;
+
+  @override
+  String toString() => 'Todo(id: $id, title: $title)';
 }
