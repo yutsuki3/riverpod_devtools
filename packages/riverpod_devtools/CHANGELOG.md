@@ -1,3 +1,10 @@
+## 1.5.1
+
+- **Fix: pub.dev score back to 160.** The State Inspector screenshot's
+  description was over pub.dev's 160-character limit, which cost 10 pub
+  points. It is shorter now, and a test keeps both descriptions under the
+  limit. No code changes.
+
 ## 1.5.0
 
 - **MCP results fit an AI client's limit, however large the app.**
