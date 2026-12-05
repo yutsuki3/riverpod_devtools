@@ -8,10 +8,21 @@ import 'package:riverpod_devtools/src/utils/serialization.dart';
 void main() {
   gapNoteTests();
   group('compactValue', () {
-    test('collapses a serialized scalar to its string form', () {
-      expect(compactValue(serializeValue(5)), '5');
+    test('keeps numbers and booleans typed, strings as strings', () {
+      expect(compactValue(serializeValue(5)), 5);
+      expect(compactValue(serializeValue(-2.5)), -2.5);
+      expect(compactValue(serializeValue(true)), true);
+      expect(compactValue(serializeValue(false)), false);
+      // A string that looks like a number stays a string.
+      expect(compactValue(serializeValue('5')), '5');
+      expect(compactValue(serializeValue('true')), 'true');
       expect(compactValue(serializeValue('hi')), 'hi');
-      expect(compactValue(serializeValue(true)), 'true');
+    });
+
+    test('a non-finite double stays a string (no JSON number for it)', () {
+      expect(compactValue(serializeValue(double.nan)), 'NaN');
+      expect(compactValue(serializeValue(double.infinity)), 'Infinity');
+      expect(jsonEncode(compactValue(serializeValue(double.nan))), '"NaN"');
     });
 
     test('null serializes to a null core', () {
@@ -53,6 +64,47 @@ void main() {
       expect(compact.containsKey('value'), isTrue);
     });
 
+    test('an AsyncData carries its value directly, not nested', () {
+      expect(compactValue(serializeValue(const AsyncData<int>(23))),
+          {'asyncState': 'data', 'value': 23});
+      expect(compactValue(serializeValue(const AsyncData<int?>(null))),
+          {'asyncState': 'data', 'value': null});
+      expect(compactValue(serializeValue(const AsyncData<List<int>>([1, 2]))),
+          {'asyncState': 'data', 'value': [1, 2]});
+    });
+
+    test('an AsyncLoading has no value', () {
+      expect(compactValue(serializeValue(const AsyncLoading<int>())),
+          {'asyncState': 'loading'});
+    });
+
+    test('an AsyncError carries its error, without the stack trace', () {
+      final compact = compactValue(serializeValue(
+        AsyncError<int>(StateError('boom'), StackTrace.current),
+      )) as Map;
+      expect(compact['asyncState'], 'error');
+      expect(compact['error'], 'Bad state: boom');
+      expect(compact.containsKey('stackTrace'), isFalse);
+      expect(jsonEncode(compact), isNot(contains('mcp_compact_test')));
+    });
+
+    test('an async value whose toString was not parsed keeps it as value',
+        () {
+      expect(
+        compactValue({
+          'type': 'AsyncData<String>',
+          'string': 'AsyncData<String>(value: …',
+          'asyncState': 'data',
+          'lossy': true,
+        }),
+        {
+          'asyncState': 'data',
+          'lossy': true,
+          'value': 'AsyncData<String>(value: …',
+        },
+      );
+    });
+
     test('keeps the loading flag of a refresh (#171)', () {
       final compact = compactValue({
         'type': 'AsyncData<int>',
@@ -62,6 +114,7 @@ void main() {
       }) as Map;
       expect(compact['asyncState'], 'data');
       expect(compact['isLoading'], isTrue);
+      expect(compact['value'], 5);
       expect(compactValue(serializeValue(const AsyncData<int>(5))),
           isNot(contains('isLoading')));
     });
@@ -108,8 +161,8 @@ void main() {
         'type': 'updated',
         'provider': 'counterProvider',
         'ts': 1000,
-        'prev': '1',
-        'value': '2',
+        'prev': 1,
+        'value': 2,
       });
       // Explicitly gone:
       expect(event.containsKey('providerId'), isFalse);
@@ -123,7 +176,7 @@ void main() {
         'value': serializeValue(0),
       }));
       expect(event['type'], 'added');
-      expect(event['value'], '0');
+      expect(event['value'], 0);
       expect(event.containsKey('prev'), isFalse);
     });
 
@@ -219,7 +272,7 @@ void main() {
       expect(providers.first['provider'], 'a');
       expect(providers.first['added'], 1);
       expect(providers.first['updated'], 2);
-      expect(providers.first['lastValue'], '2');
+      expect(providers.first['lastValue'], 2);
       // 'b' failed once, no lastValue.
       final b = providers.firstWhere((p) => p['provider'] == 'b');
       expect(b['failed'], 1);
@@ -264,7 +317,7 @@ void main() {
       expect(entry, {
         'provider': 'counterProvider',
         'status': 'active',
-        'value': '42',
+        'value': 42,
         'lastUpdated': 1000,
       });
     });

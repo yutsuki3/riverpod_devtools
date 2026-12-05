@@ -121,6 +121,10 @@ heavily unit-tested. Keep it that way.
 - Values over `_maxValueChars` (200) collapse to summaries like
   `Type(n items)` / `{…n keys}`; the `lossy: true` flag is preserved so the
   AI knows truncation happened.
+- Numbers and booleans stay typed (`4`, not `"4"`); an `AsyncValue` is
+  flattened to `{asyncState, isLoading?, value?, error?, progress?}` (no
+  stack trace). This is compact's job only: the wire format, which the UI
+  decodes, keeps the serializer's `{type, string}` / parsed-toString shape.
 - Stats are ordered most-interesting-first.
 - `edgesNote` setup hints are preserved even in compact view.
 - `view: "full"` is the escape hatch that skips compact's reshaping (values
