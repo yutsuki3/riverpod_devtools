@@ -7,7 +7,7 @@
 // Query parameters:
 //   ?theme=light|dark   (default dark, like DevTools)
 //   ?select=<provider>  provider to pre-select in the detail panel
-//   ?view=graph|stats   open the dependency graph or stats view
+//   ?view=graph         open the dependency graph
 //   ?focus=<provider>   focus the graph on one provider's sub-graph
 import 'package:flutter/material.dart';
 import 'package:riverpod_devtools_extension/src/models/event_type.dart';
@@ -211,7 +211,7 @@ class _MockAppState extends State<_MockApp> {
           'value': <String, dynamic>{},
         },
         // Close to the provider_failed event's at(2) below, so the
-        // loading->failed pairing in the Stats tab shows a plausible ~1s
+        // loading->failed pairing in the Activity section shows a plausible ~1s
         // duration instead of the full time since the provider was added.
         timestamp: at(3),
         seq: 3,
@@ -692,8 +692,6 @@ class _MockAppState extends State<_MockApp> {
     switch (Uri.base.queryParameters['view']) {
       case 'graph':
         _notifier.setViewMode(InspectorViewMode.graph);
-      case 'stats':
-        _notifier.setViewMode(InspectorViewMode.stats);
     }
     // Graph focus is derived from the selection, so `?focus=` just selects
     // the provider (which focuses its sub-graph in the graph view).

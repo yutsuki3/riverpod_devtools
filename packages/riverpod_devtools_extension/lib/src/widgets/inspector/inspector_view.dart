@@ -8,7 +8,6 @@ import '../detail_panel/detail_panel.dart';
 import '../event_log/event_log_panel.dart';
 import '../graph/graph_view.dart';
 import '../provider_list/provider_list_panel.dart';
-import '../stats/stats_view.dart';
 
 class InspectorView extends StatefulWidget {
   final InspectorNotifier notifier;
@@ -58,8 +57,6 @@ class _InspectorViewState extends State<InspectorView> {
                 child: switch (state.viewMode) {
                   InspectorViewMode.graph =>
                     GraphView(notifier: widget.notifier),
-                  InspectorViewMode.stats =>
-                    StatsView(notifier: widget.notifier),
                   InspectorViewMode.inspector => _buildInspectorPanels(state),
                 },
               ),
@@ -199,8 +196,6 @@ class _ViewSwitcher extends StatelessWidget {
             const SizedBox(width: 2),
             buildTab(
                 InspectorViewMode.graph, Icons.account_tree_outlined, 'Graph'),
-            const SizedBox(width: 2),
-            buildTab(InspectorViewMode.stats, Icons.speed_outlined, 'Stats'),
           ],
         ),
       ),

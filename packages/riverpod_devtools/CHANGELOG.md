@@ -42,6 +42,16 @@
 - **A provider whose last build threw is marked Failed, not Active.** Its
   Current State no longer repeats the error text that the Error section
   right below already shows.
+- **The Stats tab is folded into the inspector.** The detail panel has an
+  Activity section for the selected provider: a sparkline and count of its
+  updates, its async load times and how often it was re-created, with hot
+  and slow values flagged. The list marks hot and slow providers with ⚡ / ⌛
+  badges but does not re-sort by them, so a row still moves only when its
+  provider fails, recovers or is disposed. The rate and sparkline now age
+  every second, so a provider that goes quiet loses its hot flag within
+  about 10 seconds instead of keeping it until the next event. Dependencies
+  has a "Show in graph" link that opens the graph focused on the provider.
+  MCP's `get_provider_stats` is unchanged.
 - **The provider list puts failed providers first and disposed ones last.**
   A family moves up with its failed instance. Otherwise rows keep the order
   they appeared in, so they only move when a provider fails, recovers or is

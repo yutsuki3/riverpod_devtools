@@ -375,8 +375,6 @@ void main() {
         expect(notifier.state.selectedProviderNames, {'a', 'b'});
         notifier.setViewMode(InspectorViewMode.graph);
         expect(notifier.state.selectedProviderNames, {'a', 'b'});
-        notifier.setViewMode(InspectorViewMode.stats);
-        expect(notifier.state.selectedProviderNames, {'a', 'b'});
       });
     });
 

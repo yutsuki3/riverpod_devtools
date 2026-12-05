@@ -17,8 +17,6 @@ screenshots:
     path: example/screenshot_inspector.png
   - description: 'Interactive provider dependency graph with watch/read/listen edges, runtime status colors, and a legend'
     path: example/screenshot_graph.png
-  - description: 'Performance Stats: per-provider update rate, async load time, and churn, flagging hot or slow providers'
-    path: example/screenshot_stats.png
 
 environment:
   sdk: ^3.7.0
