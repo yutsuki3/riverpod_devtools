@@ -365,6 +365,12 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
   /// Stands in for the container when Riverpod does not provide one.
   static final Object _noContainer = Object();
 
+  /// Command targets whose provider is alive (added and not since removed).
+  /// They are never evicted: forgetting a live provider would give it a new
+  /// instanceId on its next event, so it would show up twice and stop
+  /// answering commands by name.
+  final Set<String> _liveInstanceIds = {};
+
   /// Display name → the instanceIds currently sharing it. A name with more
   /// than one live id is ambiguous: a command that targets it by name is
   /// rejected in favor of the exact instanceId.
@@ -417,13 +423,31 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
       provider: provider as Object,
       name: displayName,
     );
-    if (_commandTargets.length > _maxCommandTargets) {
+    _liveInstanceIds.add(instanceId);
+    // The cap bounds the disposed targets kept for repeat commands; live
+    // ones are bounded by the app itself.
+    if (_commandTargets.length - _liveInstanceIds.length >
+        _maxCommandTargets) {
       _evictOldestCommandTarget();
     }
   }
 
+  /// Evicts the oldest disposed target. Live targets passed on the way are
+  /// moved to the back, so the next search does not walk them again.
   void _evictOldestCommandTarget() {
-    final oldestId = _commandTargets.keys.first;
+    String? oldestId;
+    final passed = <String>[];
+    for (final id in _commandTargets.keys) {
+      if (!_liveInstanceIds.contains(id)) {
+        oldestId = id;
+        break;
+      }
+      passed.add(id);
+    }
+    for (final id in passed) {
+      _commandTargets[id] = _commandTargets.remove(id)!;
+    }
+    if (oldestId == null) return;
     final evicted = _commandTargets.remove(oldestId);
     if (evicted == null) return;
     // Keep the name index and instance-id map consistent with the eviction
@@ -947,6 +971,10 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
     Map<String, Object?> data, {
     required bool isStateReset,
   }) {
+    final instanceId = data['instanceId'];
+    if (!isStateReset && instanceId is String) {
+      _liveInstanceIds.remove(instanceId);
+    }
     _postEvent(
       'provider_disposed',
       // Numbered when posted, so a deferred event keeps `seq` in post order.
