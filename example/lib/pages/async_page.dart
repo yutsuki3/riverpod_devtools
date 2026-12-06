@@ -7,7 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 final asyncNumberProvider = FutureProvider.autoDispose<int>((ref) async {
   await Future.delayed(const Duration(seconds: 2));
   return Random().nextInt(100);
-}, name: 'AsyncNumberProvider');
+}, name: 'asyncNumberProvider');
 
 class AsyncStatePage extends ConsumerWidget {
   const AsyncStatePage({super.key});

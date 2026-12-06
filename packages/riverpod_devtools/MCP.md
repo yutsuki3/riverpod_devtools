@@ -170,7 +170,7 @@ Every tool below (except `list_riverpod_apps`) accepts an optional `port` parame
 
 - The HTTP server only starts in debug mode (`kDebugMode == true`) and only on native platforms (Android, iOS, macOS, Linux, Windows). Web is not supported.
 - It answers only local, non-browser clients: requests with an `Origin` header or a `Host` other than `localhost` / `127.0.0.1` / `[::1]` get `403` (see [TROUBLESHOOTING.md](TROUBLESHOOTING.md#direct-requests-to-the-app-return-403)).
-- Each debug app binds the first free port in the range `8788`–`8797`, so two apps can run at once; the MCP server discovers them by probing the range (see `list_riverpod_apps`). Manual `adb forward` / `iproxy` for real devices should forward whichever port the app logged.
+- Each debug app binds the first free port in the range `8788`–`8797`, so two apps can run at once; the MCP server discovers them by probing the range (see `list_riverpod_apps`). Manual `adb forward` / `iproxy` for real devices should forward the app's port: 8788, or, when that was busy, the one the app prints in the `flutter run` console.
 - The machine running this MCP server must be able to reach `localhost:8788` (or the next free port) where the Flutter app is running. This holds for:
   - Desktop apps (macOS/Linux/Windows) running on the same machine
   - iOS Simulator (shares the host's network)

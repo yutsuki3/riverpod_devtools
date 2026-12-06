@@ -16,7 +16,7 @@ import 'response_status.dart';
 /// to this process until it is forwarded.
 const _deviceForwardingHint =
     '4. On an Android emulator/device or a real iOS device, forward the '
-    "app's port first (default 8788, or whichever it logged): adb forward "
+    "app's port first (8788, or the one it printed on start): adb forward "
     'tcp:8788 tcp:8788 / iproxy 8788 8788. Desktop apps and the iOS '
     'Simulator need no forwarding.';
 

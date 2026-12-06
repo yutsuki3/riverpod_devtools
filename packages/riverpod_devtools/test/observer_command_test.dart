@@ -17,6 +17,11 @@ final counterProvider = NotifierProvider<CounterNotifier, int>(
   name: 'counterProvider',
 );
 
+class _ListNotifier extends Notifier<List<int>> {
+  @override
+  List<int> build() => [1, 2];
+}
+
 class DoubleNotifier extends Notifier<double> {
   @override
   double build() => 0;
@@ -131,6 +136,49 @@ void main() {
     final result = observer.executeCommand('invalidate', 'nopeProvider');
     expect(result['status'], 'error');
     expect(result['message'], contains('nopeProvider'));
+  });
+
+  testWidgets('an unknown name says why and suggests a close name',
+      (tester) async {
+    final observer = RiverpodDevToolsObserver();
+    final container = ProviderContainer(observers: [observer]);
+    addTearDown(container.dispose);
+
+    container.listen(counterProvider, (_, __) {});
+    await tester.pump(const Duration(milliseconds: 50));
+
+    for (final action in ['invalidate', 'set']) {
+      final result = observer.executeCommand(action, 'countProvider', 1);
+      expect(result['status'], 'error');
+      final message = result['message'] as String;
+      expect(message, contains('has not created it yet'), reason: action);
+      expect(message, contains('Did you mean: counterProvider?'),
+          reason: action);
+    }
+
+    final unrelated = observer.executeCommand('set', 'weatherForecast', 1);
+    expect(unrelated['message'], isNot(contains('Did you mean')));
+  });
+
+  testWidgets('set on an object state points to invalidate instead',
+      (tester) async {
+    final observer = RiverpodDevToolsObserver();
+    final container = ProviderContainer(observers: [observer]);
+    addTearDown(container.dispose);
+
+    final list = NotifierProvider<_ListNotifier, List<int>>(
+      _ListNotifier.new,
+      name: 'listProvider',
+    );
+    container.listen(list, (_, __) {});
+    await tester.pump(const Duration(milliseconds: 50));
+
+    final result = observer.executeCommand('set', 'listProvider', 1);
+    expect(result['supported'], false);
+    final message = result['message'] as String;
+    expect(message, contains('List<int>'));
+    expect(message, contains('invalidate_provider'));
+    expect(message, isNot(contains('v1')));
   });
 
   testWidgets('unknown action returns an error result', (tester) async {

@@ -27,7 +27,7 @@ class CollectionState {
 final collectionsProvider =
     NotifierProvider.autoDispose<CollectionsNotifier, CollectionState>(
       CollectionsNotifier.new,
-      name: 'CollectionsProvider',
+      name: 'collectionsProvider',
     );
 
 class CollectionsNotifier extends Notifier<CollectionState> {

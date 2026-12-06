@@ -43,7 +43,10 @@ class Company {
 
 enum Role { admin, editor, viewer }
 
-final userProvider = NotifierProvider<UserNotifier, User>(UserNotifier.new);
+final userProvider = NotifierProvider<UserNotifier, User>(
+  UserNotifier.new,
+  name: 'userProvider',
+);
 
 class UserNotifier extends Notifier<User> {
   @override
