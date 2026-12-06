@@ -1,4 +1,4 @@
-## Unreleased
+## 1.6.0
 
 - **MCP values keep their type and lose the nesting.** In the compact views
   (the default), numbers and booleans are now JSON numbers and booleans
@@ -31,8 +31,8 @@
   the app now prints the port it uses (and the `adb forward` / `iproxy`
   command for it) in the `flutter run` console; before, that went only to
   the DevTools log. `invalidate_provider` / `set_provider_value` on an
-  unknown name now say the provider has to be created first and suggest
-  close names, and `set_provider_value` on an object state points to
+  unknown name now say the app has not created it (or its scope is gone)
+  and suggest close names, and `set_provider_value` on an object state points to
   `invalidate_provider`. `list_riverpod_apps` finding no app now lists
   what to check, like the other tools do, and `get_provider_state`
   filtered to a disposed provider says where its history is instead of
