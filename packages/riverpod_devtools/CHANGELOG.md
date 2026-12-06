@@ -33,7 +33,10 @@
   the DevTools log. `invalidate_provider` / `set_provider_value` on an
   unknown name now say the provider has to be created first and suggest
   close names, and `set_provider_value` on an object state points to
-  `invalidate_provider`. The example app's providers are all named after
+  `invalidate_provider`. `list_riverpod_apps` finding no app now lists
+  what to check, like the other tools do, and `get_provider_state`
+  filtered to a disposed provider says where its history is instead of
+  returning a bare `[]`. The example app's providers are all named after
   their variables, as the README asks.
 - **Fix: Copy for AI and the copy buttons copy again in DevTools.** The
   extension runs in an iframe that may not write to the clipboard, so a
