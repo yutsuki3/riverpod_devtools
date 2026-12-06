@@ -456,17 +456,15 @@ class InspectorNotifier extends ChangeNotifier {
       _filteredEventsCache ??= _computeFilteredEvents();
 
   List<ProviderEvent> _computeFilteredEvents() {
-    if (_state.selectedProviderNames.isEmpty) return _state.events;
-
-    final allEvents = <ProviderEvent>[];
-    for (final providerName in _state.selectedProviderNames) {
-      final providerEvents = _eventsByProvider[providerName];
-      if (providerEvents != null) {
-        allEvents.addAll(providerEvents);
-      }
-    }
-    allEvents.sort((a, b) => b.timestamp.compareTo(a.timestamp));
-    return allEvents;
+    final selected = _state.selectedProviderNames;
+    if (selected.isEmpty) return _state.events;
+    // Filtered from the log rather than re-sorted by timestamp: events in
+    // the same millisecond keep the order they arrived in (a sort is not
+    // stable and could show a provider's data before its loading).
+    return [
+      for (final event in _state.events)
+        if (selected.contains(event.providerName)) event,
+    ];
   }
 
   /// Providers that depend on [providerName], from a reverse-dependency
@@ -598,22 +596,25 @@ class InspectorNotifier extends ChangeNotifier {
   static const int _maxCascadeDepth = 4;
 
   Map<String, int> _computeEventDepths() {
-    final depthBySeq = <int, int>{};
+    // Keyed by provider and seq: each observer numbers its own events, so a
+    // seq alone can belong to another container's provider.
+    final depthBySeq = <(String, int), int>{};
     final depthById = <String, int>{};
     // Oldest first, so an event's triggers are processed before it.
     for (var i = _state.events.length - 1; i >= 0; i--) {
       final event = _state.events[i];
       var depth = 0;
       for (final trigger in event.triggeredBy) {
-        final triggerDepth =
-            trigger.seq != null ? depthBySeq[trigger.seq] : null;
+        final triggerDepth = trigger.seq != null
+            ? depthBySeq[(trigger.provider, trigger.seq!)]
+            : null;
         // A trigger that is no longer in the log (evicted) still means
         // this event was caused by something: treat it as depth 1.
         final candidate = (triggerDepth ?? 0) + 1;
         if (candidate > depth) depth = candidate;
       }
       if (depth > _maxCascadeDepth) depth = _maxCascadeDepth;
-      if (event.seq != null) depthBySeq[event.seq!] = depth;
+      if (event.seq != null) depthBySeq[(event.providerName, event.seq!)] = depth;
       if (depth > 0) depthById[event.id] = depth;
     }
     return depthById;
@@ -1218,6 +1219,7 @@ class InspectorNotifier extends ChangeNotifier {
     final newExpanded = Set<String>.from(_state.expandedEventIds);
     final newSelected = Set<String>.from(_state.selectedProviderNames);
     String? newActiveTab = _state.activeTabProviderName;
+    final removedIds = <String>{};
 
     for (var i = 0; i < toRemoveCount; i++) {
       final providerName = sortedDisposed[i].key;
@@ -1229,6 +1231,7 @@ class InspectorNotifier extends ChangeNotifier {
         for (final event in events) {
           newEvents.remove(event);
           newExpanded.remove(event.id);
+          removedIds.add(event.id);
         }
       }
 
@@ -1244,6 +1247,11 @@ class InspectorNotifier extends ChangeNotifier {
       expandedEventIds: newExpanded,
       selectedProviderNames: newSelected,
       activeTabProviderName: newActiveTab,
+      // A removed event must not stay picked for the diff.
+      comparedEventIds: [
+        for (final id in _state.comparedEventIds)
+          if (!removedIds.contains(id)) id,
+      ],
     ));
   }
 }

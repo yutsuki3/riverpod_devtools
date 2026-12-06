@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:riverpod_devtools/src/mcp/compact.dart';
 import 'package:riverpod_devtools/src/utils/serialization.dart';
+import 'package:riverpod_devtools/src/utils/stack_trace_utils.dart';
 
 void main() {
   gapNoteTests();
@@ -446,6 +447,23 @@ void main() {
       ]);
       expect(events[1]['sameFailureAs'], 2);
       expect(events[0].containsKey('sameFailureAs'), isFalse);
+    });
+
+    test('also when the message is long enough to be truncated', () {
+      // The failure event's message is capped shorter, and marked
+      // differently, than the AsyncError's error text.
+      final long = StateError('x' * 3000);
+      final events = compactEvents([
+        update(2, AsyncError<int>(long, StackTrace.empty)),
+        failure(3, errorMessageOf(long)),
+      ]);
+      expect(events.last['sameFailureAs'], 2);
+
+      final other = compactEvents([
+        update(2, AsyncError<int>(long, StackTrace.empty)),
+        failure(3, errorMessageOf(StateError('y' * 3000))),
+      ]);
+      expect(other.last.containsKey('sameFailureAs'), isFalse);
     });
 
     test('not for a different message, value or provider', () {

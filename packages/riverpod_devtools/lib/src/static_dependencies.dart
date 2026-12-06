@@ -94,7 +94,9 @@ class StaticProviderMetadata {
           ListUtils.equals(dependencies, other.dependencies);
 
   @override
-  int get hashCode => name.hashCode ^ dependencies.hashCode;
+  // By element, like ==: a list's own hashCode is its identity, so two equal
+  // metadata objects would otherwise hash apart.
+  int get hashCode => Object.hash(name, Object.hashAll(dependencies));
 
   @override
   String toString() => 'StaticProviderMetadata($name, ${dependencies.length} dependencies)';
@@ -206,6 +208,9 @@ class RiverpodDevToolsRegistry {
     _ambiguous.clear();
     _jsonNames.clear();
     _lastLoadError = null;
+    // Otherwise events keep reporting when data that is gone was loaded.
+    _lastLoadedTimestamp = null;
+    _jsonGeneratedTimestamp = null;
   }
 
   /// Get the total number of registered providers

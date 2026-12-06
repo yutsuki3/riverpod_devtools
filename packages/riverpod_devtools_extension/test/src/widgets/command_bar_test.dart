@@ -186,6 +186,29 @@ void main() {
       expect(find.text('boom failure'), findsNothing);
     });
 
+    testWidgets(
+        'a result that arrives after switching providers is not shown for '
+        'the new one', (tester) async {
+      final gate = Completer<CommandResult>();
+      DetailPanel.debugCommandSender = (action, provider) => gate.future;
+      await pump(
+        tester,
+        providers: [_provider('counterProvider'), _provider('userProvider')],
+        select: 'counterProvider',
+      );
+
+      await tester.tap(find.text('Invalidate'));
+      await tester.pump();
+      notifier.selectOnly('userProvider');
+      await tester.pump();
+
+      gate.complete((ok: false, message: 'counter failure'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('counter failure'), findsNothing);
+    });
+
     testWidgets('the command bar is disabled for a disposed provider',
         (tester) async {
       var calls = 0;

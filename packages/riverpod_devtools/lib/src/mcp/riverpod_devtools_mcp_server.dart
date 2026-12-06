@@ -142,7 +142,8 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
         'still alive. An async provider\'s error is logged twice: an updated '
         'event to the AsyncError, then a failed event whose "sameFailureAs" '
         'names that update\'s seq — one failure, not two. Buffer holds '
-        'up to 1000 events — narrow with the filters below. To follow along, '
+        'the latest 1000 events by default (the app may set another cap) — '
+        'narrow with the filters below. To follow along, '
         'poll with "sinceSeq" = the highest seq you have seen. "ts" is epoch '
         'ms on the app\'s clock; a note gives that clock\'s "Now" and how long '
         'ago the events were.',

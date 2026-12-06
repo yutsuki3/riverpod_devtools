@@ -214,10 +214,6 @@ class RiverpodDevToolsHttpServer {
     }
   }
 
-  /// Current state of live providers (sorted by name), or just those
-  /// matching [provider] when given — [provider] matches either a display
-  /// name (may return several entries when the name is shared) or an exact
-  /// instanceId. Empty if nothing matches / was disposed.
   /// Null when [provider] names (or is the instanceId of) a provider this
   /// server has seen, in its current state or its buffered events; otherwise
   /// the known names that look like it (#176).
@@ -245,6 +241,10 @@ class RiverpodDevToolsHttpServer {
     return {'x-riverpod-unknown-provider': jsonEncode(suggestions)};
   }
 
+  /// Current state of live providers (sorted by name), or just those
+  /// matching [provider] when given — [provider] matches either a display
+  /// name (may return several entries when the name is shared) or an exact
+  /// instanceId. Empty if nothing matches / was disposed.
   List<Map<String, Object?>> providerSnapshot({String? provider}) {
     // Whether a name is shared is a fact about the live providers now, not
     // about what was true when each entry's last event was recorded.
@@ -546,7 +546,9 @@ class RiverpodDevToolsHttpServer {
           return;
         }
         clearEvents();
-        request.response.statusCode = 204;
+        request.response
+          ..statusCode = 204
+          ..headers.set('x-riverpod-now', _nowHeader());
         await request.response.close();
       } else {
         request.response.statusCode = 404;
@@ -635,6 +637,9 @@ class RiverpodDevToolsHttpServer {
     );
   }
 
+  /// The `x-riverpod-now` header every successful response carries.
+  static String _nowHeader() => '${DateTime.now().millisecondsSinceEpoch}';
+
   Future<void> _refuseTooLarge(HttpRequest request) async {
     request.response
       ..statusCode = HttpStatus.requestEntityTooLarge
@@ -665,7 +670,7 @@ class RiverpodDevToolsHttpServer {
       // The app's clock, which every timestamp it sends uses: the MCP
       // process reports ages against it, not against its own clock (a real
       // device's may differ).
-      ..headers.set('x-riverpod-now', '${DateTime.now().millisecondsSinceEpoch}');
+      ..headers.set('x-riverpod-now', _nowHeader());
     headers.forEach(request.response.headers.set);
     request.response.write(json);
     await request.response.close();

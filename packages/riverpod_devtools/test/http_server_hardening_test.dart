@@ -118,4 +118,30 @@ void main() {
     expect(response.statusCode, HttpStatus.forbidden);
     expect(server.eventsFor(), hasLength(1));
   });
+
+  test('clearing the logs empties them and states the app clock', () async {
+    server.addEvent({'type': 'provider_added', 'provider': 'p', 'seq': 1});
+    final client = HttpClient();
+    addTearDown(() => client.close(force: true));
+    final response = await (await client
+            .deleteUrl(Uri.parse('http://127.0.0.1:${socket.port}/logs')))
+        .close();
+    expect(response.statusCode, HttpStatus.noContent);
+    // Every successful response carries it, like the JSON ones.
+    expect(int.tryParse(response.headers.value('x-riverpod-now') ?? ''),
+        isNotNull);
+    expect(server.eventsFor(), isEmpty);
+  });
+
+  test('a non-finite limit is a 400, not a 500', () async {
+    final client = HttpClient();
+    addTearDown(() => client.close(force: true));
+    for (final limit in ['NaN', 'Infinity', '1e400']) {
+      final response = await (await client.getUrl(Uri.parse(
+              'http://127.0.0.1:${socket.port}/logs?limit=$limit')))
+          .close();
+      await response.drain<void>();
+      expect(response.statusCode, HttpStatus.badRequest, reason: limit);
+    }
+  });
 }

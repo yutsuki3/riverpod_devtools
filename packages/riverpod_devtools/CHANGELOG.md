@@ -1,3 +1,28 @@
+## Unreleased
+
+- **Load times are right when a load resolves within one millisecond.**
+  The Activity section and `get_provider_stats` paired such a loading and
+  data in the wrong order, so the load was missed (the DevTools UI) or, for
+  a provider with many events, could be mismatched (MCP). Events of the same
+  millisecond now keep the order they were recorded in. The event log of
+  several selected providers keeps that order too.
+- **Fixes for apps with several `ProviderScope`s.** The event log no longer
+  indents an update under the wrong cascade when two observers' events share
+  a `seq`.
+- **Smaller fixes.** `GET /logs?limit=NaN` (or `Infinity`) answers 400
+  instead of 500. A map with over 100 entries whose key's `toString()`
+  throws no longer makes the observer throw. `sameFailureAs` also links a
+  failure whose message is over 2,000 characters. The Invalidate / Refresh
+  result is no longer shown under another provider selected while the
+  command ran, and a provider removed from the list no longer stays picked
+  for the value diff. `DELETE /logs` carries `x-riverpod-now` like every
+  other successful response. `StaticProviderMetadata.hashCode` agrees with
+  `==`, and `RiverpodDevToolsRegistry.clear()` also clears the load
+  timestamps. `dart run riverpod_devtools:analyze` writes providers in file
+  path order, so the JSON no longer depends on the machine's file listing
+  order. The MCP log notes say the event buffer holds 1000 events by
+  default (`maxBufferSize` changes it).
+
 ## 1.6.0
 
 - **MCP values keep their type and lose the nesting.** In the compact views

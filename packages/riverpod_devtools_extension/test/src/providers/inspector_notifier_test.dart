@@ -437,6 +437,76 @@ void main() {
         notifier.debugSetEvents(events.reversed.toList());
         expect(notifier.eventDepths[events.last.id], 4);
       });
+
+      test('a seq reused by another observer does not lend its depth', () {
+        // Two containers, each observer numbering from 1. In the first,
+        // b (seq 2) nests under a; in the second, n (also seq 2) is a root
+        // event logged later. c, triggered by b, still nests two deep.
+        final a = _updateEvent('a', 1);
+        final b = _updateEvent('b', 2,
+            triggeredBy: [const TriggerRef(provider: 'a', seq: 1)]);
+        final m = _updateEvent('m', 1);
+        final n = _updateEvent('n', 2);
+        final c = _updateEvent('c', 3,
+            triggeredBy: [const TriggerRef(provider: 'b', seq: 2)]);
+        notifier.debugSetEvents([c, n, m, b, a]);
+
+        expect(notifier.eventDepths[b.id], 1);
+        expect(notifier.eventDepths[n.id], isNull);
+        expect(notifier.eventDepths[c.id], 2);
+      });
+    });
+
+    test('events of several selected providers keep their log order', () {
+      // Same millisecond, newest first: a sort by timestamp alone is free to
+      // reorder them.
+      final at = DateTime.fromMillisecondsSinceEpoch(1000);
+      ProviderEvent event(String provider, int seq) => ProviderEvent(
+            type: EventType.updated,
+            providerId: provider,
+            providerName: provider,
+            timestamp: at,
+            seq: seq,
+          );
+      final events = [
+        for (var seq = 60; seq >= 1; seq--) event(seq.isEven ? 'a' : 'b', seq),
+      ];
+      notifier.debugSeed(providers: const {}, events: events);
+      notifier.selectProvider('a');
+      notifier.selectProvider('b');
+
+      expect(notifier.filteredEvents, events);
+    });
+
+    test('evicting a disposed provider drops its events from the diff picks',
+        () {
+      Map<String, dynamic> data(String provider, int seq) => {
+            'provider': provider,
+            'providerId': provider,
+            'seq': seq,
+            'value': {'type': 'int', 'value': seq},
+          };
+      notifier.handleExtensionEvent('riverpod:provider_added', data('p0', 1));
+      notifier.handleExtensionEvent('riverpod:provider_updated', data('p0', 2));
+      final picks = [for (final e in notifier.state.events) e.id];
+      notifier.toggleEventComparison(picks[0]);
+      notifier.toggleEventComparison(picks[1]);
+      expect(notifier.state.comparedEventIds, hasLength(2));
+
+      // p0 is the oldest disposed provider once 100 more are disposed.
+      var seq = 3;
+      for (var i = 0; i <= 100; i++) {
+        final name = 'p$i';
+        if (i > 0) {
+          notifier.handleExtensionEvent(
+              'riverpod:provider_added', data(name, seq++));
+        }
+        notifier.handleExtensionEvent(
+            'riverpod:provider_disposed', data(name, seq++));
+      }
+
+      expect(notifier.state.providers.containsKey('p0'), isFalse);
+      expect(notifier.state.comparedEventIds, isEmpty);
     });
 
     group('providerStats throttling', () {

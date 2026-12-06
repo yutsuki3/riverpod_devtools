@@ -1,22 +1,32 @@
 {
   "providers": [
     {
-      "name": "todoListProvider",
-      "providerType": "NotifierProvider",
+      "name": "asyncNumberProvider",
+      "providerType": "FutureProvider",
       "dependencies": [],
       "location": {
-        "file": "lib/pages/todo_page.dart",
-        "line": 25,
+        "file": "lib/pages/async_page.dart",
+        "line": 7,
         "column": 7
       }
     },
     {
-      "name": "lifecycleCounterProvider",
+      "name": "collectionsProvider",
       "providerType": "NotifierProvider",
       "dependencies": [],
       "location": {
-        "file": "lib/pages/lifecycle_page.dart",
-        "line": 5,
+        "file": "lib/pages/collections_page.dart",
+        "line": 27,
+        "column": 7
+      }
+    },
+    {
+      "name": "userProvider",
+      "providerType": "NotifierProvider",
+      "dependencies": [],
+      "location": {
+        "file": "lib/pages/custom_class_page.dart",
+        "line": 46,
         "column": 7
       }
     },
@@ -179,6 +189,16 @@
       }
     },
     {
+      "name": "lifecycleCounterProvider",
+      "providerType": "NotifierProvider",
+      "dependencies": [],
+      "location": {
+        "file": "lib/pages/lifecycle_page.dart",
+        "line": 5,
+        "column": 7
+      }
+    },
+    {
       "name": "largeListProvider",
       "providerType": "NotifierProvider",
       "dependencies": [],
@@ -194,7 +214,7 @@
       "dependencies": [],
       "location": {
         "file": "lib/pages/performance_page.dart",
-        "line": 22,
+        "line": 23,
         "column": 7
       }
     },
@@ -204,41 +224,21 @@
       "dependencies": [],
       "location": {
         "file": "lib/pages/performance_page.dart",
-        "line": 33,
+        "line": 35,
         "column": 7
       }
     },
     {
-      "name": "asyncNumberProvider",
-      "providerType": "FutureProvider",
-      "dependencies": [],
-      "location": {
-        "file": "lib/pages/async_page.dart",
-        "line": 7,
-        "column": 7
-      }
-    },
-    {
-      "name": "userProvider",
+      "name": "todoListProvider",
       "providerType": "NotifierProvider",
       "dependencies": [],
       "location": {
-        "file": "lib/pages/custom_class_page.dart",
-        "line": 46,
-        "column": 7
-      }
-    },
-    {
-      "name": "collectionsProvider",
-      "providerType": "NotifierProvider",
-      "dependencies": [],
-      "location": {
-        "file": "lib/pages/collections_page.dart",
-        "line": 27,
+        "file": "lib/pages/todo_page.dart",
+        "line": 25,
         "column": 7
       }
     }
   ],
-  "generatedAt": "2026-07-14T14:41:23.266549",
+  "generatedAt": "2026-12-06T20:22:27.819914",
   "version": "1.0.0"
 }

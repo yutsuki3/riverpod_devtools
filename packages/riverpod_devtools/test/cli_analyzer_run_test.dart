@@ -74,6 +74,26 @@ class VersionManager extends _\$VersionManager {
     expect(json['version'], '1.0.0'); // dependency-JSON FORMAT version
   });
 
+  test('writes providers in file path order, whatever the listing order',
+      () async {
+    // Created out of order and in nested folders: Directory.list order is
+    // up to the file system, and the committed JSON must not depend on it.
+    libFile('z.dart', 'final zProvider = Provider<int>((ref) => 0);');
+    libFile('b/a.dart', 'final baProvider = Provider<int>((ref) => 0);');
+    libFile('a.dart', 'final aProvider = Provider<int>((ref) => 0);');
+    libFile('b.dart', 'final bProvider = Provider<int>((ref) => 0);');
+
+    final result = await RiverpodAnalyzer().analyze();
+
+    expect(result.success, isTrue, reason: result.error ?? '');
+    final json = jsonDecode(File(result.outputPath).readAsStringSync())
+        as Map<String, dynamic>;
+    expect(
+      [for (final p in json['providers'] as List) p['location']['file']],
+      ['lib/a.dart', 'lib/b.dart', 'lib/b/a.dart', 'lib/z.dart'],
+    );
+  });
+
   test('records locations relative to the project root with / separators',
       () async {
     // Absolute paths made the committed JSON differ per machine/checkout;

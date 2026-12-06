@@ -227,6 +227,18 @@ void main() {
       expect(stats.maxLoadDuration, const Duration(seconds: 3));
     });
 
+    test('events in the same millisecond keep their (newest-first) order', () {
+      // A load that resolves within one millisecond, held newest first: the
+      // data must not be read as coming before its loading.
+      final events = [
+        _event(EventType.updated, 'a', base, value: {'asyncState': 'data'}),
+        _event(EventType.added, 'a', base, value: {'asyncState': 'loading'}),
+      ];
+      final stats = computeProviderStats(events, now: base).single;
+      expect(stats.loadSampleCount, 1);
+      expect(stats.maxLoadDuration, Duration.zero);
+    });
+
     test('multiple providers are aggregated independently and sorted by name',
         () {
       final events = [

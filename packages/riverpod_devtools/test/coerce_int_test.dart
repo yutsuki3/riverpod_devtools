@@ -33,5 +33,16 @@ void main() {
       expect(coerceInt(true), isNull);
       expect(coerceInt([50]), isNull);
     });
+
+    test('returns null for a non-finite number instead of throwing', () {
+      // `GET /logs?limit=NaN` answered 500 instead of 400: num.toInt()
+      // throws on these.
+      expect(coerceInt(double.nan), isNull);
+      expect(coerceInt(double.infinity), isNull);
+      expect(coerceInt('NaN'), isNull);
+      expect(coerceInt('Infinity'), isNull);
+      expect(coerceInt('-Infinity'), isNull);
+      expect(coerceInt('1e400'), isNull);
+    });
   });
 }

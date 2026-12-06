@@ -169,6 +169,29 @@ void main() {
       expect(metadata1, isNot(equals(metadata3)));
     });
 
+    test('equal metadata has equal hashCodes', () {
+      // Built at runtime: const lists would be one canonical object and hide
+      // a hashCode taken from the list's identity.
+      StaticProviderMetadata build() => StaticProviderMetadata(
+            name: 'provider1',
+            dependencies: [
+              for (final name in ['dep1', 'dep2'])
+                StaticDependency(
+                  providerName: name,
+                  type: DependencyType.watch,
+                  file: 'lib/test.dart',
+                  line: 1,
+                  column: 1,
+                ),
+            ],
+          );
+      final a = build();
+      final b = build();
+      expect(a, equals(b));
+      expect(a.hashCode, b.hashCode);
+      expect({a, b}, hasLength(1));
+    });
+
     test('toString returns readable format', () {
       const metadata = StaticProviderMetadata(
         name: 'myProvider',
@@ -425,6 +448,20 @@ void main() {
 
       registry.clear();
       expect(registry.loadError, isNull);
+    });
+
+    test('clear() resets the load and generation timestamps', () {
+      final registry = RiverpodDevToolsRegistry.instance;
+
+      registry.loadFromJson(
+        '{"generatedAt": "2026-01-01T00:00:00.000", "providers": []}',
+      );
+      expect(registry.lastLoadedTimestamp, isNotNull);
+      expect(registry.jsonGeneratedTimestamp, isNotNull);
+
+      registry.clear();
+      expect(registry.lastLoadedTimestamp, isNull);
+      expect(registry.jsonGeneratedTimestamp, isNull);
     });
   });
 }
