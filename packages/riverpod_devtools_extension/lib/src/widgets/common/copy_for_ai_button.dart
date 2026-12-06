@@ -1,7 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+
+import '../../utils/clipboard.dart';
 
 /// Labeled button that copies [textBuilder]'s result — a Markdown brief meant
 /// for pasting into an AI chat. The text is built on tap so it reflects the
@@ -26,7 +27,11 @@ class _CopyForAiButtonState extends State<CopyForAiButton> {
   }
 
   Future<void> _copy() async {
-    await Clipboard.setData(ClipboardData(text: widget.textBuilder()));
+    try {
+      await copyText(widget.textBuilder());
+    } catch (_) {
+      return; // Not copied: do not claim it was.
+    }
     if (!mounted) return;
     setState(() => _copied = true);
     _timer?.cancel();

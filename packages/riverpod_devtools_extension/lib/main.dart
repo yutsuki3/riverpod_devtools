@@ -1,9 +1,12 @@
 import 'package:devtools_extensions/devtools_extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:riverpod_devtools_extension/src/providers/inspector_notifier.dart';
+import 'package:riverpod_devtools_extension/src/utils/clipboard.dart';
 import 'package:riverpod_devtools_extension/src/widgets/inspector/inspector_view.dart';
 
 void main() {
+  // The extension's iframe may not write to the clipboard; DevTools can.
+  copyText = (text) async => extensionManager.copyToClipboard(text);
   runApp(const RiverpodDevToolsExtension());
 }
 

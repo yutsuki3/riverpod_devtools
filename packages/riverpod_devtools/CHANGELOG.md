@@ -35,6 +35,11 @@
   close names, and `set_provider_value` on an object state points to
   `invalidate_provider`. The example app's providers are all named after
   their variables, as the README asks.
+- **Fix: Copy for AI and the copy buttons copy again in DevTools.** The
+  extension runs in an iframe that may not write to the clipboard, so a
+  click copied nothing and said nothing. Copies now go through DevTools
+  (which also works in an IDE's embedded DevTools), and a copy that fails
+  is no longer shown as copied.
 - **Fix: an `AsyncValue` error message is no longer cut at its first
   comma.** `AsyncError(StateError('a, b'))` showed as `Bad state: a` in
   DevTools and to the AI. Its fields are now read from the object instead
