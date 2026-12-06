@@ -20,4 +20,4 @@ Iterable<int> get riverpodDevToolsMcpPorts => Iterable.generate(
 
 /// The published package version, reported in the MCP initialize handshake.
 /// Kept in sync by tool/release.sh — do not edit by hand during a release.
-const String riverpodDevToolsVersion = '1.5.1';
+const String riverpodDevToolsVersion = '1.6.0';

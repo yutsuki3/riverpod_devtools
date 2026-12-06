@@ -56,7 +56,7 @@ See [MCP.md](MCP.md) for the full setup. Before you use it, read [what it expose
 
     ```yaml
     dependencies:
-      riverpod_devtools: ^1.5.1
+      riverpod_devtools: ^1.6.0
       flutter_riverpod: '>=2.4.6 <4.0.0'
     ```
 
