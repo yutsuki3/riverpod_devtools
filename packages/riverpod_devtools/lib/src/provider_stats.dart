@@ -58,10 +58,10 @@ Map<String, Object?> buildProviderStats(
   for (final entry in byProvider.entries) {
     // The buffer is append-ordered (oldest first), but sort explicitly so
     // this doesn't depend on that — loading/resolved transitions must
-    // pair up in real chronological order.
-    final chronological =
-        entry.value.toList()
-          ..sort((a, b) => _timestampOf(a).compareTo(_timestampOf(b)));
+    // pair up in real chronological order. Events in the same millisecond
+    // keep their buffer order: List.sort is not stable, and a loading that
+    // resolves within the millisecond must not be read as data → loading.
+    final chronological = _oldestFirst(entry.value);
 
     var totalUpdates = 0;
     var recentUpdates = 0;
@@ -161,6 +161,17 @@ void _addToBucket(List<int> buckets, DateTime now, DateTime timestamp) {
   if (index < 0) index = 0;
   if (index >= kSparklineBucketCount) index = kSparklineBucketCount - 1;
   buckets[index]++;
+}
+
+/// [events] (in buffer order, oldest first) sorted by timestamp; events with
+/// the same timestamp stay in buffer order.
+List<Map<String, Object?>> _oldestFirst(List<Map<String, Object?>> events) {
+  final indexed = [for (var i = 0; i < events.length; i++) (i, events[i])]
+    ..sort((a, b) {
+      final byTime = _timestampOf(a.$2).compareTo(_timestampOf(b.$2));
+      return byTime != 0 ? byTime : a.$1.compareTo(b.$1);
+    });
+  return [for (final (_, event) in indexed) event];
 }
 
 DateTime _timestampOf(Map<String, Object?> event) {

@@ -12,6 +12,8 @@ library;
 
 import 'dart:convert';
 
+import '../utils/stack_trace_utils.dart' show truncatedErrorSuffix;
+
 /// Values longer than this (as their compact string form) are truncated, and
 /// structured `value` payloads larger than this (JSON-encoded) are summarized
 /// instead of inlined.
@@ -320,8 +322,24 @@ Object? _sameFailureSeq(
   final error = failed['error'];
   if (fields is! Map || error is! Map) return null;
   final message = error['message'];
-  if (message == null || fields['error'] != message) return null;
+  if (message is! String || !_sameErrorText(fields['error'], message)) {
+    return null;
+  }
   return before['seq'];
+}
+
+/// Whether [recorded] (an AsyncError's error text, capped by the
+/// serializer) is the error a failure event's [message] describes. A long
+/// message is cut shorter there, with its own marker, so the part kept must
+/// start the error text.
+bool _sameErrorText(Object? recorded, String message) {
+  if (recorded == message) return true;
+  if (recorded is! String || !message.endsWith(truncatedErrorSuffix)) {
+    return false;
+  }
+  return recorded.startsWith(
+    message.substring(0, message.length - truncatedErrorSuffix.length),
+  );
 }
 
 /// Aggregates a raw event list into a per-provider summary — counts by kind,
@@ -589,7 +607,8 @@ String? logsGapNote(int? sinceSeq, int? oldestSeq) {
   final missed = oldestSeq - sinceSeq - 1;
   if (missed <= 0) return null;
   return 'Note: $missed event(s) after seq $sinceSeq are no longer buffered '
-      '(evicted by the 1000-event cap or cleared); the oldest available is '
+      '(evicted by the event buffer cap, 1000 by default, or cleared); the '
+      'oldest available is '
       'seq $oldestSeq. State derived from these logs may be incomplete — use '
       'get_provider_state for current values.';
 }

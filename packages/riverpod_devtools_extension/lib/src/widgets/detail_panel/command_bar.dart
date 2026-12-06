@@ -97,17 +97,21 @@ class _ProviderCommandBarState extends State<ProviderCommandBar> {
     // prevents a double command.
     if (_busy) return;
     setState(() => _busy = true);
+    final providerName = widget.providerName;
     try {
       final result = await (widget.sender ?? _defaultSend)(
         action,
-        widget.target ?? widget.providerName,
+        widget.target ?? providerName,
       );
+      // Another provider is shown now: this result is not about it.
+      if (!mounted || widget.providerName != providerName) return;
       if (result.ok) {
         _showFeedback(action == 'refresh' ? 'Refreshed' : 'Invalidated');
       } else {
         _showFeedback(result.message ?? 'Command failed', isError: true);
       }
     } catch (error) {
+      if (!mounted || widget.providerName != providerName) return;
       // Typically: the app runs an older riverpod_devtools without the
       // command extension.
       _showFeedback('Not supported by the running app ($error)',

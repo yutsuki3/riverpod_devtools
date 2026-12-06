@@ -78,9 +78,10 @@ class ProviderStats {
   });
 }
 
-/// Computes per-provider [ProviderStats] from [events] (any order — sorted
-/// internally per provider). [now] anchors the "recent" window; defaults
-/// to the current time.
+/// Computes per-provider [ProviderStats] from [events], newest first as the
+/// inspector holds them (sorted by timestamp internally; events within the
+/// same millisecond are taken to be in that order). [now] anchors the
+/// "recent" window; defaults to the current time.
 List<ProviderStats> computeProviderStats(
   List<ProviderEvent> events, {
   DateTime? now,
@@ -98,8 +99,7 @@ List<ProviderStats> computeProviderStats(
   for (final entry in byProvider.entries) {
     // state.events is newest-first; process oldest-first so loading/
     // resolved transitions pair up in the order they actually happened.
-    final chronological = entry.value.toList()
-      ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+    final chronological = _oldestFirst(entry.value);
 
     var totalUpdates = 0;
     var recentUpdates = 0;
@@ -176,6 +176,19 @@ List<ProviderStats> computeProviderStats(
 
   stats.sort((a, b) => a.providerName.compareTo(b.providerName));
   return stats;
+}
+
+/// [events] (newest first) sorted oldest first by timestamp. Events with the
+/// same timestamp keep their relative order reversed: a loading that resolves
+/// within one millisecond must not be read as data → loading (and
+/// List.sort is not stable, so a plain timestamp sort can scramble them).
+List<ProviderEvent> _oldestFirst(List<ProviderEvent> events) {
+  final indexed = [for (var i = 0; i < events.length; i++) (i, events[i])]
+    ..sort((a, b) {
+      final byTime = a.$2.timestamp.compareTo(b.$2.timestamp);
+      return byTime != 0 ? byTime : b.$1.compareTo(a.$1);
+    });
+  return [for (final (_, event) in indexed) event];
 }
 
 /// Increments the sparkline bucket for an update at [timestamp], mapping

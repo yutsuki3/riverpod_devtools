@@ -102,6 +102,11 @@ class RiverpodAnalyzer {
           }
         }
       }
+      // Listing order depends on the file system, and providers are written
+      // in the order their files are visited: sort so the JSON is the same
+      // on every machine.
+      dartFiles.sort((a, b) => _projectRelativePath(a.path, currentDir.path)
+          .compareTo(_projectRelativePath(b.path, currentDir.path)));
 
       // Analyze all files
       final naming = GeneratorNaming.forProject(currentDir.path);

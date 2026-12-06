@@ -145,8 +145,16 @@ Map<String, Object?> serializeValue(
     } else if (value is Map) {
       final total = value.length;
       result['entries'] = value.entries.take(maxItems).map((entry) {
+        String key;
+        try {
+          key = entry.key.toString();
+        } catch (error) {
+          // Reached when the map's own toString() was skipped for its size.
+          key = '<toString() threw ${error.runtimeType}>';
+          result['lossy'] = true;
+        }
         return {
-          'key': entry.key.toString(),
+          'key': key,
           'value': recurse(entry.value),
         };
       }).toList();

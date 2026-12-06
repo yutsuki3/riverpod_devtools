@@ -231,6 +231,20 @@ void main() {
       expect(() => jsonEncode(result), returnsNormally);
     });
 
+    test('a map key whose toString() throws yields a placeholder key', () {
+      // Over 100 entries, so the map's own toString() is skipped and each
+      // key's toString() is called directly.
+      final map = <Object, int>{
+        _ThrowingToString(): 0,
+        for (var i = 1; i <= 100; i++) i: i,
+      };
+      final result = serializeValue(map);
+      final entries = result['entries'] as List;
+      expect(entries.first['key'], '<toString() threw StateError>');
+      expect(result['lossy'], isTrue);
+      expect(() => jsonEncode(result), returnsNormally);
+    });
+
     test('parsing that drops text from toString() is flagged lossy (#143)',
         () {
       final result = serializeValue(_TrailingText());

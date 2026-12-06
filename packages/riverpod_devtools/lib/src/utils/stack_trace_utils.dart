@@ -26,12 +26,15 @@ String formatStackTrace(StackTrace stackTrace, {int maxFrames = 20}) {
   return lines.take(maxFrames).join('\n');
 }
 
+/// Ends a message [truncateErrorMessage] cut.
+const truncatedErrorSuffix = '… (truncated)';
+
 /// Caps [message] at [maxLength] characters so a huge error `toString()`
 /// (e.g. an HTTP error carrying a response body) cannot bloat the event
 /// buffer.
 String truncateErrorMessage(String message, {int maxLength = 2000}) {
   if (message.length <= maxLength) return message;
-  return '${message.substring(0, maxLength)}… (truncated)';
+  return '${message.substring(0, maxLength)}$truncatedErrorSuffix';
 }
 
 /// The capped `toString()` of [error], or a placeholder naming the type of

@@ -53,6 +53,34 @@ void main() {
       expect(stat['updatesPerSecond'], 0.2);
     });
 
+    test('loads that resolve within one millisecond pair up in buffer order',
+        () {
+      // Many loading → data pairs, each within one millisecond. List.sort is
+      // not stable past a few dozen elements, so a timestamp-only sort could
+      // put a data before its loading and drop or invent samples.
+      final events = [
+        for (var i = 0; i < 40; i++) ...[
+          _event(
+            'provider_updated',
+            'a',
+            base.add(Duration(milliseconds: i)),
+            newValue: {'asyncState': 'loading'},
+          ),
+          _event(
+            'provider_updated',
+            'a',
+            base.add(Duration(milliseconds: i)),
+            newValue: {'asyncState': 'data'},
+          ),
+        ],
+      ];
+      final stat = statsFor(
+        buildProviderStats(events, now: base.add(const Duration(seconds: 1))),
+      ).single;
+      expect(stat['loadSampleCount'], 40);
+      expect(stat['maxLoadMs'], 0);
+    });
+
     test('added events do not count as updates', () {
       final events = [
         _event('provider_added', 'a', base),
