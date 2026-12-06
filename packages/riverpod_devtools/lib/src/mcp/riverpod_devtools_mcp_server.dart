@@ -11,10 +11,8 @@ import 'app_request.dart';
 import 'compact.dart';
 import 'response_status.dart';
 
-/// Appended to "app not found / unreachable" errors. An Android emulator or a
-/// real device has its own network namespace, so the app's port is invisible
-/// to this process until it is forwarded.
-/// What to check when no app answers: shared by every "not found" result.
+/// What to check when no app answers: shared by every "not found /
+/// unreachable" result.
 const _setupChecklist =
     'Make sure:\n'
     '1. The Flutter app is running in debug mode: flutter run\n'
@@ -22,6 +20,9 @@ const _setupChecklist =
     '3. RiverpodDevToolsObserver() is added to ProviderScope observers\n'
     '$_deviceForwardingHint';
 
+/// The last item of [_setupChecklist]. An Android emulator or a real device
+/// has its own network namespace, so the app's port is invisible to this
+/// process until it is forwarded.
 const _deviceForwardingHint =
     '4. On an Android emulator/device or a real iOS device, forward the '
     "app's port first (8788, or the one it printed on start): adb forward "
@@ -539,9 +540,10 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
     ]);
   }
 
-  /// When a `provider` filter matched no live provider but the app knows the
-  /// name (no unknown-provider note), the provider was disposed: say where
-  /// its history is instead of returning a bare `[]`.
+  /// When a `provider` filter matched no live provider and the app did not
+  /// flag the name as unknown, the provider was most likely disposed (an app
+  /// older than the unknown-provider header flags nothing, so the wording
+  /// does not claim it): say where its history is instead of a bare `[]`.
   static String? _noLiveProviderNote(CallToolRequest request) {
     final provider = (request.arguments ?? const {})['provider'];
     if (provider is! String || provider.isEmpty) return null;

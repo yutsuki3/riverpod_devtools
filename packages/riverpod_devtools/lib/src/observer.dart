@@ -491,8 +491,9 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
       errorOut.add({
         'status': 'error',
         'message': 'Provider "$target" is unknown: this app has not created '
-            'it yet. A provider can be targeted once the app has created it '
-            '(e.g. after opening a screen that uses it).'
+            'it, or the ProviderScope that held it is gone. A provider can be '
+            'targeted once the app has created it (e.g. after opening a '
+            'screen that uses it).'
             '${similar.isEmpty ? '' : ' Did you mean: ${similar.join(', ')}?'}',
       });
       return null;
@@ -576,7 +577,7 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
   }
 
   /// Sets a provider's state to [value] (an already-decoded JSON scalar).
-  /// v1 supports only providers with a writable notifier whose current state
+  /// Supports only providers with a writable notifier whose current state
   /// is a primitive; everything else is rejected with `supported: false`
   /// rather than guessed at. Reuses [_resolveTarget]'s result via [entry].
   Map<String, Object?> _executeSet(

@@ -151,7 +151,7 @@ void main() {
       final result = observer.executeCommand(action, 'countProvider', 1);
       expect(result['status'], 'error');
       final message = result['message'] as String;
-      expect(message, contains('has not created it yet'), reason: action);
+      expect(message, contains('has not created it'), reason: action);
       expect(message, contains('Did you mean: counterProvider?'),
           reason: action);
     }
