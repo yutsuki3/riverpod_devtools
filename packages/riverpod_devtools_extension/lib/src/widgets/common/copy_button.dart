@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+
+import '../../utils/clipboard.dart';
 
 /// A small copy button widget that copies text to clipboard when tapped
 class CopyButton extends StatefulWidget {
@@ -23,8 +24,13 @@ class CopyButton extends StatefulWidget {
 class _CopyButtonState extends State<CopyButton> {
   bool _copied = false;
 
-  void _copyToClipboard() {
-    Clipboard.setData(ClipboardData(text: widget.textToCopy));
+  Future<void> _copyToClipboard() async {
+    try {
+      await copyText(widget.textToCopy);
+    } catch (_) {
+      return; // Not copied: do not claim it was.
+    }
+    if (!mounted) return;
     setState(() => _copied = true);
     Future.delayed(const Duration(seconds: 2), () {
       if (mounted) {

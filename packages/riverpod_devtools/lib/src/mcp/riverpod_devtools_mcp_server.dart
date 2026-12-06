@@ -11,12 +11,21 @@ import 'app_request.dart';
 import 'compact.dart';
 import 'response_status.dart';
 
-/// Appended to "app not found / unreachable" errors. An Android emulator or a
-/// real device has its own network namespace, so the app's port is invisible
-/// to this process until it is forwarded.
+/// What to check when no app answers: shared by every "not found /
+/// unreachable" result.
+const _setupChecklist =
+    'Make sure:\n'
+    '1. The Flutter app is running in debug mode: flutter run\n'
+    '2. riverpod_devtools is a dependency\n'
+    '3. RiverpodDevToolsObserver() is added to ProviderScope observers\n'
+    '$_deviceForwardingHint';
+
+/// The last item of [_setupChecklist]. An Android emulator or a real device
+/// has its own network namespace, so the app's port is invisible to this
+/// process until it is forwarded.
 const _deviceForwardingHint =
     '4. On an Android emulator/device or a real iOS device, forward the '
-    "app's port first (default 8788, or whichever it logged): adb forward "
+    "app's port first (8788, or the one it printed on start): adb forward "
     'tcp:8788 tcp:8788 / iproxy 8788 8788. Desktop apps and the iOS '
     'Simulator need no forwarding.';
 
@@ -181,7 +190,8 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
         '(active/failed), latest value, error, last-update time. Prefer this '
         'over get_riverpod_logs when you want current values, not history. '
         'When "nameIsUnique" is false, target a specific one by its '
-        'instanceId. Disposed providers are omitted. A large app is cut to '
+        'instanceId. Disposed providers are omitted (their history and last '
+        'value are in get_riverpod_logs). A large app is cut to '
         'about 40k characters (failed, then most recently updated, first); '
         'a note lists what was left out — pass "provider" to read one.',
     inputSchema: Schema.object(
@@ -333,7 +343,8 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
                   ? _pausedAppHint ??
                       'No running Flutter apps with riverpod_devtools were found on '
                           'ports $riverpodDevToolsMcpPort–'
-                          '${riverpodDevToolsMcpPort + riverpodDevToolsMcpPortCount - 1}.'
+                          '${riverpodDevToolsMcpPort + riverpodDevToolsMcpPortCount - 1}.\n\n'
+                          '$_setupChecklist'
                   : jsonEncode({'apps': apps}),
         ),
       ],
@@ -500,6 +511,7 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
     String? unknownProvider;
     String? budgetNote;
     int? appNow;
+    var empty = false;
     final result = await _request(
       port!,
       'GET',
@@ -512,6 +524,7 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
       },
       (body) => _reshaped(body, (decoded) {
         if (decoded is! List) return decoded;
+        empty = decoded.isEmpty;
         // No `ago` from an app that does not send its clock: this
         // computer's may differ from a device's.
         final fit = budgetState(
@@ -521,7 +534,23 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
         return fit.entries;
       }),
     );
-    return _withNotes(result, [budgetNote, unknownProvider]);
+    return _withNotes(result, [
+      budgetNote,
+      unknownProvider ?? (empty ? _noLiveProviderNote(request) : null),
+    ]);
+  }
+
+  /// When a `provider` filter matched no live provider and the app did not
+  /// flag the name as unknown, the provider was most likely disposed (an app
+  /// older than the unknown-provider header flags nothing, so the wording
+  /// does not claim it): say where its history is instead of a bare `[]`.
+  static String? _noLiveProviderNote(CallToolRequest request) {
+    final provider = (request.arguments ?? const {})['provider'];
+    if (provider is! String || provider.isEmpty) return null;
+    return 'Note: no live provider matches "$provider". get_provider_state '
+        'lists live providers only; one that was disposed (e.g. autoDispose '
+        'after its screen closed) keeps its history and last value in '
+        'get_riverpod_logs (provider: "$provider", view: "summary").';
   }
 
   /// Parses [body], applies [transform] to the decoded JSON, and returns the
@@ -683,12 +712,7 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
                   'No running Flutter app with riverpod_devtools was found '
                   'on ports $riverpodDevToolsMcpPort–'
                   '${riverpodDevToolsMcpPort + riverpodDevToolsMcpPortCount - 1}.\n\n'
-                  'Make sure:\n'
-                  '1. The Flutter app is running in debug mode: flutter run\n'
-                  '2. riverpod_devtools is a dependency\n'
-                  '3. RiverpodDevToolsObserver() is added to ProviderScope '
-                  'observers\n'
-                  '$_deviceForwardingHint',
+                  '$_setupChecklist',
             ),
           ],
           isError: true,
@@ -806,12 +830,7 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
           TextContent(
             text:
                 'Error connecting to the Flutter app on port $port: $e\n\n'
-                'Make sure:\n'
-                '1. The Flutter app is running in debug mode: flutter run\n'
-                '2. riverpod_devtools is listed in pubspec.yaml dependencies\n'
-                '3. RiverpodDevToolsObserver() is added to ProviderScope '
-                'observers\n'
-                '$_deviceForwardingHint',
+                '$_setupChecklist',
           ),
         ],
         isError: true,

@@ -11,6 +11,7 @@ class LargeListNotifier extends Notifier<List<int>> {
 
 final largeListProvider = NotifierProvider<LargeListNotifier, List<int>>(
   LargeListNotifier.new,
+  name: 'largeListProvider',
 );
 
 class LargeMapNotifier extends Notifier<Map<String, dynamic>> {
@@ -22,6 +23,7 @@ class LargeMapNotifier extends Notifier<Map<String, dynamic>> {
 final largeMapProvider =
     NotifierProvider<LargeMapNotifier, Map<String, dynamic>>(
       LargeMapNotifier.new,
+      name: 'largeMapProvider',
     );
 
 class DeepNestedNotifier extends Notifier<Map<String, dynamic>> {
@@ -33,6 +35,7 @@ class DeepNestedNotifier extends Notifier<Map<String, dynamic>> {
 final deepNestedProvider =
     NotifierProvider<DeepNestedNotifier, Map<String, dynamic>>(
       DeepNestedNotifier.new,
+      name: 'deepNestedProvider',
     );
 
 // --- UI ---

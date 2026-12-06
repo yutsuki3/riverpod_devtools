@@ -32,7 +32,15 @@ Your AI coding tool normally only sees your source code — not what's actually 
 
 The AI can inspect provider event logs, current state, the dependency graph, and per-provider health stats, and can drive state — invalidate/refresh a provider, or set it to a specific value to reproduce an edge case. Responses are compact by default to stay token-efficient.
 
-See [MCP.md](MCP.md) for setup — it takes one `.mcp.json` entry. Before you use it, read [what it exposes and how to limit it](MCP.md#security): `RiverpodDevToolsObserver(mcpAccess: McpAccess.readOnly)` makes it read-only, `McpAccess.disabled` opens no port, and `redactValue` hides secrets.
+**Try it in three steps** (Claude Code; other AI tools in [MCP.md](MCP.md#setup)):
+
+1. `flutter pub add riverpod_devtools`
+2. Register the observer: `ProviderScope(observers: [RiverpodDevToolsObserver()], child: ...)`
+3. From the Flutter package directory, `claude mcp add --scope project riverpod_devtools_mcp -- dart run riverpod_devtools:riverpod_devtools_mcp`
+
+Then `flutter run` in debug mode and ask your AI about provider state. The iOS Simulator and desktop apps need nothing else; on an Android emulator or a real device, forward the port first (`adb forward tcp:8788 tcp:8788`). The dependency-JSON steps in [Getting started](#getting-started) are only needed for the dependency graph.
+
+See [MCP.md](MCP.md) for the full setup. Before you use it, read [what it exposes and how to limit it](MCP.md#security): `RiverpodDevToolsObserver(mcpAccess: McpAccess.readOnly)` makes it read-only, `McpAccess.disabled` opens no port, and `redactValue` hides secrets.
 
 ## Getting started
 
@@ -56,7 +64,7 @@ See [MCP.md](MCP.md) for setup — it takes one `.mcp.json` entry. Before you us
 
 2.  Add `RiverpodDevToolsObserver` to your `ProviderScope` and load static dependencies:
 
-    While the DevTools extension is automatically detected, you **must** add the observer to enable communication between your app and the DevTools.
+    While the DevTools extension is automatically detected, you **must** add the observer to enable communication between your app and the DevTools. Loading the dependency JSON (here and in step 3) only feeds the dependency graph; everything else works without it.
 
     ```dart
     import 'package:flutter/material.dart';

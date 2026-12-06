@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
 import 'package:riverpod/riverpod.dart';
 import 'http_server_support.dart';
 import 'logs_response.dart';
+import 'mcp/compact.dart' show similarProviderNames;
 import 'static_dependencies.dart';
 import 'trigger_tracker.dart';
 import 'utils/serialization.dart';
@@ -483,10 +484,17 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
           entry.key,
     ];
     if (known.isEmpty) {
+      final similar = similarProviderNames(
+        target,
+        [for (final entry in _commandTargets.values) entry.name],
+      );
       errorOut.add({
         'status': 'error',
-        'message': 'Provider "$target" is unknown '
-            '(never observed by this app).',
+        'message': 'Provider "$target" is unknown: this app has not created '
+            'it, or the ProviderScope that held it is gone. A provider can be '
+            'targeted once the app has created it (e.g. after opening a '
+            'screen that uses it).'
+            '${similar.isEmpty ? '' : ' Did you mean: ${similar.join(', ')}?'}',
       });
       return null;
     }
@@ -569,7 +577,7 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
   }
 
   /// Sets a provider's state to [value] (an already-decoded JSON scalar).
-  /// v1 supports only providers with a writable notifier whose current state
+  /// Supports only providers with a writable notifier whose current state
   /// is a primitive; everything else is rejected with `supported: false`
   /// rather than guessed at. Reuses [_resolveTarget]'s result via [entry].
   Map<String, Object?> _executeSet(
@@ -633,8 +641,9 @@ final class RiverpodDevToolsObserver extends ProviderObserver {
         'status': 'error',
         'supported': false,
         'message': 'Provider "${entry.name}" holds a ${current.runtimeType} — '
-            'v1 can only set providers whose state is a primitive (int, '
-            'double, bool, String, null).',
+            'only a provider whose state is a primitive (int, double, bool, '
+            'String, null) can be set. Use invalidate_provider to reset it '
+            'instead.',
       };
     }
 

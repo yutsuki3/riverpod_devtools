@@ -4,7 +4,7 @@ import 'dart:developer' as developer;
 import 'dart:io';
 import 'dart:typed_data' show BytesBuilder;
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 
 import 'graph_builder.dart';
 import 'logs_response.dart';
@@ -114,11 +114,15 @@ class RiverpodDevToolsHttpServer {
           ..idleTimeout = httpIdleTimeout;
         _server!.listen(_handleRequest, onError: (_) {});
         if (port != riverpodDevToolsMcpPort) {
-          developer.log(
+          // debugPrint, not developer.log: this has to reach the
+          // `flutter run` console, where a user forwarding a device port
+          // (adb forward / iproxy) looks for it.
+          debugPrint(
             'riverpod_devtools: port $riverpodDevToolsMcpPort was busy; '
             'this app is exposing its Riverpod events on port $port instead. '
-            'MCP tools discover it automatically.',
-            name: 'riverpod_devtools',
+            'MCP tools discover it automatically (on an Android emulator or '
+            'a real device, forward this port: adb forward tcp:$port '
+            'tcp:$port / iproxy $port $port).',
           );
         }
         return;
@@ -137,11 +141,10 @@ class RiverpodDevToolsHttpServer {
       }
     }
 
-    developer.log(
+    debugPrint(
       'riverpod_devtools: no free port found in '
       '$riverpodDevToolsMcpPort–${riverpodDevToolsMcpPort + riverpodDevToolsMcpPortCount - 1}. '
       'MCP tools will not be able to connect to this app.',
-      name: 'riverpod_devtools',
     );
   }
 

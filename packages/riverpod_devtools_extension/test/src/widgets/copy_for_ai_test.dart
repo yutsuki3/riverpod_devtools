@@ -3,6 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod_devtools_extension/src/models/provider_info.dart';
 import 'package:riverpod_devtools_extension/src/providers/inspector_notifier.dart';
+import 'package:riverpod_devtools_extension/src/utils/clipboard.dart';
+import 'package:riverpod_devtools_extension/src/widgets/common/copy_button.dart';
+import 'package:riverpod_devtools_extension/src/widgets/common/copy_for_ai_button.dart';
 import 'package:riverpod_devtools_extension/src/widgets/detail_panel/detail_panel.dart';
 
 void main() {
@@ -51,5 +54,51 @@ void main() {
 
     await tester.pump(const Duration(seconds: 3)); // revert label timer
     expect(find.text('Copy for AI'), findsOneWidget);
+  });
+
+  group('copyText', () {
+    tearDown(() => copyText = copyWithPlatformClipboard);
+
+    testWidgets('both buttons copy through copyText (DevTools in the app)',
+        (tester) async {
+      final copied = <String>[];
+      copyText = (text) async => copied.add(text);
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Column(children: [
+            CopyForAiButton(textBuilder: () => 'brief'),
+            const CopyButton(textToCopy: 'value'),
+          ]),
+        ),
+      ));
+      await tester.tap(find.text('Copy for AI'));
+      await tester.tap(find.byType(CopyButton));
+      await tester.pump();
+
+      expect(copied, ['brief', 'value']);
+      expect(find.text('Copied'), findsOneWidget);
+      expect(find.byIcon(Icons.check), findsNWidgets(2));
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('a failed copy is not shown as copied', (tester) async {
+      copyText = (text) async => throw PlatformException(code: 'denied');
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Column(children: [
+            CopyForAiButton(textBuilder: () => 'brief'),
+            const CopyButton(textToCopy: 'value'),
+          ]),
+        ),
+      ));
+      await tester.tap(find.text('Copy for AI'));
+      await tester.tap(find.byType(CopyButton));
+      await tester.pump();
+
+      expect(find.text('Copied'), findsNothing);
+      expect(find.byIcon(Icons.check), findsNothing);
+    });
   });
 }
