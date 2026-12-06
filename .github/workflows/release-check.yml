@@ -1,0 +1,44 @@
+name: Release check
+
+# Builds the package the way tool/release.sh does and checks what
+# `pub publish` would upload: the version in every place release.sh writes
+# it, a CHANGELOG entry, every extension build file in the archive, and a
+# clean `pub publish --dry-run`. The release itself still runs locally
+# (CLAUDE.md > Releasing), where tool/check_release.sh is run again.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# The job only reads the code; keep the token read-only so a compromised
+# step or dependency cannot push, comment or change releases.
+permissions:
+  contents: read
+
+jobs:
+  release-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+
+      # Re-syncs the current version (a no-op when every place agrees) and
+      # builds the extension into the package, as a release does.
+      - name: Build like a release
+        run: |
+          version="$(sed -n 's/^version: //p' packages/riverpod_devtools/pubspec.yaml)"
+          FLUTTER=flutter tool/release.sh "$version"
+
+      - name: Version places agree
+        run: |
+          if ! git diff --exit-code; then
+            echo "::error::tool/release.sh changed the files above: a version place is out of sync with pubspec.yaml"
+            exit 1
+          fi
+
+      - name: Check the publish archive
+        run: FLUTTER=flutter tool/check_release.sh

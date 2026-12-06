@@ -179,6 +179,8 @@ flutter test
 # Rebuild the extension and copy the web build into the published package
 ./tool/release.sh          # builds riverpod_devtools_extension and copies to
                            # packages/riverpod_devtools/extension/devtools/build
+./tool/check_release.sh    # right before publishing: versions, CHANGELOG,
+                           # extension files in the archive, pub publish --dry-run
 
 # Regenerate an example's static dependency graph (run from that example dir)
 dart run riverpod_devtools:analyze
@@ -238,9 +240,14 @@ re-included in the published archive only via
 
 After the sync: run `flutter analyze` + `flutter test` in **both** packages
 (extension needs `--platform chrome`), commit the version/CHANGELOG sync
-(the rebuilt extension has nothing to commit — see above), `flutter pub
-publish --dry-run` **from the same tree you just built in**, publish, then
-tag `vX.Y.Z`. A final
+(the rebuilt extension has nothing to commit — see above), run
+`tool/check_release.sh` **from the same tree you just built in**, publish, then
+tag `vX.Y.Z`. The check fails on a version place out of sync, a missing
+CHANGELOG entry, any extension build file the archive would leave out or
+change (the published 1.4.0 lacked its fonts and icons, cause unknown), and
+any `pub publish --dry-run` warning. CI (`release-check.yml`) runs the same
+build and check on every PR, but the release is published from your tree,
+so run it there too. A final
 `grep -rn "<old-version>" --include="*.yaml" --include="*.md" --include="*.dart" .`
 (excluding build output and format-version fields) should come back empty.
 
