@@ -31,6 +31,11 @@ void main(List<String> arguments) async {
       print('   Detected ${result.dependencyCount} dependencies');
       // ignore: avoid_print
       print('   Output: ${result.outputPath}');
+      if (result.workspacePackages.isNotEmpty) {
+        // ignore: avoid_print
+        print('   Including workspace packages: '
+            '${result.workspacePackages.join(', ')}');
+      }
       for (final MapEntry(key: name, value: files)
           in result.duplicateNames.entries) {
         // ignore: avoid_print

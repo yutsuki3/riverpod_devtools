@@ -201,6 +201,24 @@ final _userFilter = Provider((ref) => ref.watch(bProvider));
 ```
 Then re-run `dart run riverpod_devtools:analyze` and hot-restart.
 
+### Providers from another package of a pub workspace are missing
+
+**Symptoms**: Your app is a member of a pub workspace and providers declared
+in a sibling package (or the dependencies between them) are not in the graph.
+
+**Solutions**:
+1. Run the analyzer in the **app** package (the one that loads
+   `riverpod_dependencies.json`), not at the workspace root. The output
+   says `Including workspace packages: ...`.
+2. The analyzer only follows `dependencies:` of workspace members. A
+   package the app reaches only through `dev_dependencies`, or that is not
+   listed in the root pubspec's `workspace:`, is not read.
+3. Version 1.6.0 and earlier read only the app's own `lib/`.
+   There, run the analyzer in each package, merge the files with
+   `jq -s '{version: "1.0.0", generatedAt: (map(.generatedAt) | max), providers: (map(.providers) | add)}'`,
+   and load the merged file once. Calling `loadFromJson` once per file
+   does not work: each call replaces what the previous one loaded.
+
 ## General DevTools Issues
 
 ### Extension not showing in DevTools

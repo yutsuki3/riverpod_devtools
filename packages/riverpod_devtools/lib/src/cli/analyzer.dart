@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:analyzer/dart/analysis/features.dart';
@@ -9,6 +10,7 @@ import 'package:path/path.dart' as path;
 import '../builder/provider_metadata.dart';
 import 'generator_naming.dart';
 import 'provider_index.dart';
+import 'workspace.dart';
 
 export 'generator_naming.dart' show GeneratorNaming;
 
@@ -24,6 +26,10 @@ class AnalysisResult {
   /// cannot tell these apart and shows no dependencies for them (#172).
   final Map<String, List<String>> duplicateNames;
 
+  /// Names of the other pub workspace packages whose providers were
+  /// included, because the project depends on them (#215).
+  final List<String> workspacePackages;
+
   AnalysisResult({
     required this.success,
     required this.providerCount,
@@ -31,6 +37,7 @@ class AnalysisResult {
     required this.outputPath,
     this.error,
     this.duplicateNames = const {},
+    this.workspacePackages = const [],
   });
 }
 
@@ -87,34 +94,31 @@ class RiverpodAnalyzer {
           providerCount: 0,
           dependencyCount: 0,
           outputPath: '',
-          error: 'lib/ directory not found. Run this command from your project root.',
+          error: 'lib/ directory not found. Run this command from your project '
+              'root (in a pub workspace, from the app package).',
         );
       }
 
-      // Collect all .dart files in lib/
-      final dartFiles = <File>[];
-      await for (final entity in libDir.list(recursive: true)) {
-        if (entity is File && entity.path.endsWith('.dart')) {
-          // Skip generated files
-          if (!entity.path.endsWith('.g.dart') &&
-              !entity.path.endsWith('.freezed.dart')) {
-            dartFiles.add(entity);
-          }
-        }
-      }
+      final (:packages, :workspaceRoot) = packagesToAnalyze(currentDir.path);
 
-      // Analyze all files
-      final naming = GeneratorNaming.forProject(currentDir.path);
       // Resolved once every file is in: a notifier class or a static field
-      // may be declared in another file than the one that uses it.
+      // may be declared in another file (or workspace package) than the one
+      // that uses it.
       final index = ProviderIndex();
-      for (final file in dartFiles) {
-        _analyzeFile(
-          file,
-          _projectRelativePath(file.path, currentDir.path),
-          naming,
-          index,
+      for (final package in packages) {
+        // Each package's @riverpod names follow its own build.yaml.
+        final naming = GeneratorNaming.forProject(
+          package.root,
+          workspaceRoot: workspaceRoot,
         );
+        for (final file in await _sourceFiles(package.root)) {
+          _analyzeFile(
+            file,
+            _projectRelativePath(file.path, currentDir.path),
+            naming,
+            index,
+          );
+        }
       }
       final allMetadata = index.resolve();
 
@@ -140,6 +144,9 @@ class RiverpodAnalyzer {
         dependencyCount: dependencyCount,
         outputPath: outputPath,
         duplicateNames: duplicateProviderNames(allMetadata),
+        workspacePackages: [
+          for (final package in packages.skip(1)) package.name ?? package.root,
+        ],
       );
     } catch (e) {
       return AnalysisResult(
@@ -152,9 +159,26 @@ class RiverpodAnalyzer {
     }
   }
 
+  /// The authored `.dart` files under [packageRoot]'s `lib/` (generated
+  /// `.g.dart` / `.freezed.dart` files are skipped).
+  Future<List<File>> _sourceFiles(String packageRoot) async {
+    final libDir = Directory(path.join(packageRoot, 'lib'));
+    if (!await libDir.exists()) return const [];
+    return [
+      await for (final entity in libDir.list(recursive: true))
+        if (entity is File && _isSourceFile(entity.path)) entity,
+    ];
+  }
+
+  static bool _isSourceFile(String filePath) =>
+      filePath.endsWith('.dart') &&
+      !filePath.endsWith('.g.dart') &&
+      !filePath.endsWith('.freezed.dart');
+
   // The JSON must be reproducible across machines and checkout locations —
   // it lives in lib/ and is typically committed — so locations are recorded
   // relative to the project root, with `/` separators on every platform.
+  // A file in another workspace package is relative too (`../core/lib/...`).
   String _projectRelativePath(String filePath, String projectRoot) {
     final relative = path.relative(filePath, from: projectRoot);
     return path.split(relative).join('/');
@@ -214,11 +238,19 @@ class RiverpodAnalyzer {
       return;
     }
 
-    // Watch for changes
-    await for (final event in libDir.watch(recursive: true)) {
-      if (event.path.endsWith('.dart') &&
-          !event.path.endsWith('.g.dart') &&
-          !event.path.endsWith('.freezed.dart')) {
+    // Watch the lib/ of every package analyze() reads, workspace packages
+    // the project depends on included.
+    final changes = StreamController<FileSystemEvent>();
+    for (final package in packagesToAnalyze(currentDir.path).packages) {
+      final dir = Directory(path.join(package.root, 'lib'));
+      if (dir.existsSync()) {
+        dir
+            .watch(recursive: true)
+            .listen(changes.add, onError: changes.addError);
+      }
+    }
+    await for (final event in changes.stream) {
+      if (_isSourceFile(event.path)) {
         // ignore: avoid_print
         print('\n🔄 File changed: ${path.basename(event.path)}');
         final result = await analyze();

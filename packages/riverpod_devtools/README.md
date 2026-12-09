@@ -154,6 +154,10 @@ See [MCP.md](MCP.md) for the full setup. Before you use it, read [what it expose
 
    This will create a `lib/riverpod_dependencies.json` file with all your provider dependencies.
 
+   In a [pub workspace](https://dart.dev/tools/pub/workspaces), run it in
+   the app package: it also reads the workspace packages the app depends
+   on, so providers declared there are in the same file.
+
 2. Load the generated JSON in your `main()` (see Getting started above).
 
 3. Add the JSON file to your app assets in `pubspec.yaml`.
