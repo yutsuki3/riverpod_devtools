@@ -30,6 +30,8 @@ Your AI coding tool normally only sees your source code — not what's actually 
 
 > "Look at the current provider logs and fix any behavior that differs from the spec."
 
+<img src="https://raw.githubusercontent.com/yutsuki3/riverpod_devtools/main/docs/images/mcp_demo.gif" width="100%" alt="Illustrative animation: todos vanish after switching tabs; the AI agent reads the running app's provider logs through the MCP server, finds that todoListProvider was disposed and rebuilt empty, and fixes it" />
+
 The AI can inspect provider event logs, current state, the dependency graph, and per-provider health stats, and can drive state — invalidate/refresh a provider, or set it to a specific value to reproduce an edge case. Responses are compact by default to stay token-efficient.
 
 **Try it in three steps** (Claude Code; other AI tools in [MCP.md](MCP.md#setup)):

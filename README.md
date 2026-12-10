@@ -34,6 +34,8 @@ The dependency graph also needs a generated JSON file; see [Getting started](./p
 
 `riverpod_devtools` bundles an optional MCP server that lets AI tools like Claude Code read live Riverpod provider state — event logs, current values, the dependency graph, and health stats — from your running Flutter app, and drive it (invalidate/refresh a provider, or set its value). So you can ask things like "look at the current provider logs and fix any behavior that differs from the spec."
 
+<img src="https://raw.githubusercontent.com/yutsuki3/riverpod_devtools/main/docs/images/mcp_demo.gif" width="100%" alt="Illustrative animation: todos vanish after switching tabs; the AI agent reads the running app's provider logs through the MCP server, finds that todoListProvider was disposed and rebuilt empty, and fixes it" />
+
 With the observer registered, one command adds it to Claude Code (run it from the Flutter package directory):
 
 ```bash
