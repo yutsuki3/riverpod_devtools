@@ -26,13 +26,15 @@ A [DevTools](https://flutter.dev/devtools) extension for [Riverpod](https://rive
 
 ## 🤖 riverpod_devtools meets MCP
 
-Your AI coding tool normally only sees your source code — not what's actually happening while your app runs. This package bundles an optional [MCP](https://modelcontextprotocol.io/) server so tools like Claude Code can read **live** Riverpod state straight from your running app, and act on it:
+Your AI coding tool normally only sees your source code — not what's actually happening while your app runs. This package bundles an optional [MCP](https://modelcontextprotocol.io/) server so tools like Claude Code can read **live** Riverpod state straight from your running app, and act on it. Say your todos vanish after you switch tabs — just ask:
 
-> "Look at the current provider logs and fix any behavior that differs from the spec."
+> "Todos vanish after I switch tabs. Find the cause and fix it."
 
 <img src="https://raw.githubusercontent.com/yutsuki3/riverpod_devtools/main/docs/images/mcp_demo.gif" width="100%" alt="Illustrative animation: todos vanish after switching tabs; the AI agent reads the running app's provider logs through the MCP server, finds that todoListProvider was disposed and rebuilt empty, and fixes it" />
 
-The AI can inspect provider event logs, current state, the dependency graph, and per-provider health stats, and can drive state — invalidate/refresh a provider, or set it to a specific value to reproduce an edge case. Responses are compact by default to stay token-efficient.
+The AI reads the provider event log from the running app, sees that `todoListProvider` was disposed when you left the tab and rebuilt empty, and fixes it — confirming the cause from what actually happened instead of guessing from the code. (The animation is illustrative; the real tool output is compact JSON.)
+
+Beyond event logs, the AI can inspect current state, the dependency graph, and per-provider health stats, and can drive state — invalidate/refresh a provider, or set it to a specific value to reproduce an edge case. Responses are compact by default to stay token-efficient.
 
 **Try it in three steps** (Claude Code; other AI tools in [MCP.md](MCP.md#setup)):
 
