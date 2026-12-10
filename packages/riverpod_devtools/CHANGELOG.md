@@ -1,4 +1,4 @@
-## Unreleased
+## 1.7.0
 
 - **The analyzer supports pub workspaces (#215).** Run in a workspace
   member, `dart run riverpod_devtools:analyze` now also reads the `lib/` of
