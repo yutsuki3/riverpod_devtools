@@ -161,7 +161,7 @@ Please use the [GitHub issue tracker](https://github.com/yutsuki3/riverpod_devto
 
 | riverpod_devtools | flutter_riverpod | Flutter  |
 |-------------------|------------------|----------|
-| 1.4.x – 1.6.x     | >=2.4.6 <4.0.0   | >=3.32.0 |
+| 1.4.x – 1.7.x     | >=2.4.6 <4.0.0   | >=3.32.0 |
 | 1.3.x             | >=2.3.0 <4.0.0   | >=3.32.0 |
 | 1.2.x             | >=2.3.0 <4.0.0   | >=3.32.0 |
 | 1.1.x             | >=2.3.0 <4.0.0   | >=3.32.0 |
