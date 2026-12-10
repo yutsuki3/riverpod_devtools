@@ -1,0 +1,233 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1200px;height:675px;overflow:hidden;background:#0f1117}
+body{font-family:Inter,system-ui,sans-serif;color:#111827;-webkit-font-smoothing:antialiased}
+#vp{position:absolute;left:0;top:0;width:1200px;height:590px;overflow:hidden;background:radial-gradient(1200px 700px at 20% 10%,#e8eeff 0%,#f4f6fb 45%,#eef1f7 100%)}
+#cam{position:absolute;left:0;top:0;width:1200px;height:675px;transform-origin:0 0}
+.grid{position:absolute;inset:0;background-image:radial-gradient(#d5dbe8 1px,transparent 1px);background-size:22px 22px;opacity:.55}
+.band{position:absolute;left:0;right:0;top:590px;height:85px;background:#0f1117;display:flex;align-items:center;justify-content:center}
+.nm2{color:#e5e7eb;font-weight:600}
+.callout{position:absolute;left:640px;top:267px;display:flex;align-items:center;gap:10px;z-index:15}
+.callout .br{width:10px;height:46px;border:2.5px solid #818cf8;border-left:none;border-radius:0 8px 8px 0}
+.callout .bx{background:#4f46e5;color:#fff;border-radius:10px;padding:7px 12px;box-shadow:0 10px 24px -8px rgba(79,70,229,.7)}
+.callout .bx b{display:block;font-size:15px;font-weight:700}
+.callout .bx span{font-size:11.5px;opacity:.85}
+.illu{position:absolute;right:100px;font-size:11px;font-weight:600;color:#6b7280;letter-spacing:.06em;text-transform:uppercase}
+.steps{position:absolute;right:28px;display:flex;gap:7px}.steps i{width:8px;height:8px;border-radius:50%;background:#374151;display:block}.steps i.on{background:#818cf8;width:22px;border-radius:4px}
+/* phone */
+.phone{position:absolute;left:90px;top:95px;width:270px;height:520px;border-radius:42px;background:#0b0d12;padding:9px;
+  box-shadow:0 30px 60px -20px rgba(15,23,42,.35),0 10px 20px -10px rgba(15,23,42,.25)}
+.screen{position:absolute;left:9px;top:9px;right:9px;bottom:9px;border-radius:34px;background:#fff;overflow:hidden}
+.status{position:absolute;left:0;right:0;top:0;height:28px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;font-size:11px;font-weight:600}
+.island{position:absolute;left:50%;top:7px;width:70px;height:18px;margin-left:-35px;background:#0b0d12;border-radius:10px}
+.page{position:absolute;left:0;top:28px;right:0;bottom:0;background:#fff}
+.appbar{height:44px;display:flex;align-items:center;gap:10px;padding:0 14px;font-size:16px;font-weight:700;border-bottom:1px solid #eef0f4}
+.appbar .bk{font-size:18px;width:22px;color:#111827}
+.item{position:relative;display:flex;align-items:center;gap:12px;height:46px;padding:0 16px;border-bottom:1px solid #f1f3f6;font-size:14px;font-weight:500}
+.cb{width:17px;height:17px;border:2px solid #9aa3b2;border-radius:5px}
+.fab{position:absolute;right:11px;bottom:13px;width:52px;height:52px;border-radius:16px;background:#4f46e5;color:#fff;display:grid;place-items:center;font-size:28px;font-weight:300;box-shadow:0 8px 18px -6px rgba(79,70,229,.6)}
+.msg{position:absolute;left:0;right:0;top:170px;text-align:center}
+.msg .t{font-size:16px;font-weight:700;color:#dc2626}
+.msg .s{font-size:12px;color:#6b7280;margin-top:6px}
+.okmsg{position:absolute;left:12px;right:12px;bottom:84px;padding:10px;border-radius:12px;background:#ecfdf5;color:#047857;font-size:13px;font-weight:700;text-align:center}
+.tabbar{position:absolute;left:0;right:0;bottom:0;height:56px;border-top:1px solid #e5e7eb;background:#fff;display:flex;z-index:5}
+.tabbar div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10.5px;font-weight:600;color:#9ca3af;padding-bottom:6px}
+.tabbar div b{font-size:17px;line-height:1}
+.tabbar .on{color:#4f46e5}
+.ind{position:absolute;top:0;width:28px;height:3px;border-radius:0 0 3px 3px;background:#4f46e5}
+#home{background:#f1f3f9}
+#home .appbar{background:#f1f3f9;border-bottom-color:#e3e7f0}
+.page{bottom:56px}
+.home .btn{margin:12px 16px 0;height:44px;border-radius:12px;background:#f3f4f8;display:flex;align-items:center;padding:0 14px;font-size:14px;font-weight:600;color:#374151;justify-content:space-between}
+.home .btn.pr{background:#e0e7ff;color:#3730a3}
+.toast{position:absolute;left:50%;top:96px;transform:translateX(-50%);background:#111827;color:#fff;font-size:11px;font-weight:600;padding:6px 12px;border-radius:20px;white-space:nowrap}
+/* terminal */
+.term{position:absolute;left:410px;top:95px;width:720px;height:520px;border-radius:14px;background:#14161c;overflow:hidden;
+  box-shadow:0 30px 60px -20px rgba(15,23,42,.45),0 0 0 1px rgba(255,255,255,.04) inset}
+.tbar{height:34px;display:flex;align-items:center;padding:0 14px;gap:8px;background:#1b1e25;border-bottom:1px solid #262a33}
+.tbar i{width:12px;height:12px;border-radius:50%;display:block}
+.tbar span{margin-left:auto;margin-right:auto;font-size:12px;color:#8b93a3;font-weight:500;transform:translateX(-28px)}
+.tx{position:absolute;left:22px;top:52px;right:22px;font-family:"JetBrains Mono",monospace;font-size:14.5px;line-height:24px;color:#e5e7eb;white-space:pre}
+.ln{height:24px}
+.u{color:#c4c9d4}.u b{color:#818cf8}
+.tool{color:#fbbf24}.tool .nm{color:#e5e7eb;font-weight:600}
+.m{color:#7d8595}.r{color:#fb7185}.g{color:#86efac}.dot{color:#e5e7eb}
+.hl{background:rgba(251,113,133,.16);box-shadow:-6px 0 0 rgba(251,113,133,.16),6px 0 0 rgba(251,113,133,.16);border-radius:3px}
+.dfr{background:rgba(251,113,133,.10)}.dfg{background:rgba(134,239,172,.10)}
+.input{position:absolute;left:18px;right:18px;bottom:18px;height:46px;border:1.5px solid #343946;border-radius:10px;display:flex;align-items:center;padding:0 14px;
+  font-family:"JetBrains Mono",monospace;font-size:14.5px;color:#e5e7eb;white-space:pre;background:#171a21}
+.input b{color:#818cf8;margin-right:10px}
+.input .ph{color:#5b6272}
+.cur{display:inline-block;width:8px;height:18px;background:#e5e7eb;vertical-align:-4px;margin-left:1px}
+.key{position:absolute;right:30px;bottom:26px;font-family:Inter;font-size:12px;font-weight:700;color:#111827;background:#fff;border-radius:6px;padding:4px 8px;box-shadow:0 3px 0 #9aa3b2}
+/* tap */
+.tap{position:absolute;width:0;height:0;pointer-events:none;z-index:20}
+.tap .f{position:absolute;width:30px;height:30px;left:-15px;top:-15px;border-radius:50%;background:rgba(255,255,255,.9);border:2px solid rgba(79,70,229,.9);box-shadow:0 4px 12px rgba(15,23,42,.3)}
+.tap .rp{position:absolute;border-radius:50%;border:3px solid rgba(79,70,229,.8)}
+/* overlay (not affected by camera) */
+.cap{color:#fff;font-size:25px;font-weight:600;letter-spacing:-.015em;white-space:nowrap}
+.cap em{font-style:normal;color:#a5b4fc}
+.brand{position:absolute;left:28px;font-size:14px;font-weight:700;color:#9ca3af}
+.brand span{color:#a5b4fc}
+.end{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(244,246,251,.94)}
+.end h1{font-size:54px;font-weight:800;letter-spacing:-.03em;color:#111827}
+.end h1 span{color:#4f46e5}
+.end p{font-size:22px;color:#4b5563;margin-top:10px;font-weight:500}
+.end .cmd{margin-top:30px;font-family:"JetBrains Mono",monospace;font-size:14px;color:#e5e7eb;background:#14161c;border-radius:12px;padding:14px 20px;box-shadow:0 20px 40px -20px rgba(15,23,42,.5)}
+.end .cmd .m{color:#7d8595}
+.end .url{margin-top:18px;font-size:15px;color:#6b7280;font-weight:600}
+</style></head><body>
+<div id="vp"><div class="grid"></div><div id="cam">
+  <div class="phone"><div class="screen">
+    <div class="status"><span>9:41</span><span>●●● ▮</span></div><div class="island"></div>
+    <div class="page" id="home">
+      <div class="appbar">Settings</div>
+    </div>
+    <div class="page" id="list">
+      <div class="appbar">Todos</div>
+      <div id="items"></div>
+      <div class="msg" id="msg"><div class="t">Where did my todos go?</div><div class="s">Added 3, switched tabs, came back…</div></div>
+      <div class="okmsg" id="ok">✓ Todos stay</div>
+      <div class="fab" id="fab">+</div>
+    </div>
+    <div class="tabbar"><span class="ind" id="ind"></span><div id="tabT"><b>☑</b>Todos</div><div id="tabS"><b>⚙</b>Settings</div></div>
+    <div class="toast" id="toast">↻ Hot restart</div>
+  </div></div>
+  <div class="term">
+    <div class="tbar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span>my_app — AI agent</span></div>
+    <div class="tx" id="tx"></div>
+    <div class="input" id="input"></div>
+    <div class="key" id="key">⏎ Enter</div>
+  </div>
+  <div class="callout" id="callout"><div class="br"></div><div class="bx"><b>Todos thrown away here</b><span>left the tab → disposed → rebuilt empty</span></div></div>
+  <div class="tap" id="tap"><div class="rp" id="rp"></div><div class="f" id="f"></div></div>
+</div></div>
+<div class="band"><div class="brand"><span>riverpod_devtools</span> · MCP</div><div class="cap" id="cap"></div><div class="illu">Illustrative</div><div class="steps" id="steps"><i></i><i></i><i></i><i></i></div></div>
+<div class="end" id="end">
+  <h1>riverpod_devtools <span>+ MCP</span></h1>
+  <p>Your AI agent can see live Riverpod state — and fix what it finds.</p>
+  <div class="cmd"><span class="m">$</span> claude mcp add --scope project riverpod_devtools_mcp -- dart run riverpod_devtools:riverpod_devtools_mcp</div>
+  <div class="url">pub.dev/packages/riverpod_devtools</div>
+</div>
+<script>
+const W=1200,H=675,$=id=>document.getElementById(id);
+const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
+const ease=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+const easeOut=x=>1-Math.pow(1-x,3);
+const prog=(t,a,d)=>clamp((t-a)/d);
+const lerp=(a,b,p)=>a+(b-a)*p;
+
+// camera keyframes: [time, cx, cy, scale]
+const VH=590;
+const CAM=[[0,600,337,.874],[0.4,600,337,.874],[1.0,225,358,1.12],[4.4,225,358,1.12],
+  [4.8,225,330,1.5],[5.2,225,330,1.5],[5.8,770,575,1.45],[8.9,770,575,1.45],[9.5,770,355,1.0],[11.2,770,355,1.0],
+  [11.9,690,291,1.6],[13.7,690,291,1.6],[14.3,770,355,1.0],[16.2,770,355,1.0],[16.8,225,358,1.12],[20.3,225,358,1.12],[21.0,600,337,.874],[99,600,337,.874]];
+function cam(t){
+  let i=0; while(i<CAM.length-2&&t>=CAM[i+1][0]) i++;
+  const [t0,x0,y0,s0]=CAM[i],[t1,x1,y1,s1]=CAM[i+1];
+  const p=ease(clamp((t-t0)/(t1-t0)));
+  const s=lerp(s0,s1,p); let cx=lerp(x0,x1,p), cy=lerp(y0,y1,p);
+  $('cam').style.transform=`translate(${W/2-cx*s}px,${VH/2-cy*s}px) scale(${s})`;
+}
+// taps in stage coordinates
+const FAB=[314,511],SET=[288,576],TODOS=[162,576];
+const TAPS=[[1.2,...FAB],[1.75,...FAB],[2.3,...FAB],[3.0,...SET],[3.85,...TODOS],
+  [17.05,...FAB],[17.35,...FAB],[17.65,...FAB],[18.15,...SET],[18.85,...TODOS]];
+function tap(t){
+  let cur=null; for(const tp of TAPS){ if(t>=tp[0]-0.3&&t<tp[0]+0.5) cur=tp; }
+  const el=$('tap');
+  if(!cur){el.style.opacity=0;return;}
+  const [tt,x,y]=cur; el.style.left=x+'px'; el.style.top=y+'px';
+  const a=prog(t,tt-0.3,0.2), out=1-prog(t,tt+0.3,0.2);
+  el.style.opacity=Math.min(a,out);
+  const press=t>=tt&&t<tt+0.15?0.78:1; $('f').style.transform=`scale(${press})`;
+  const rp=prog(t,tt,0.45), r=lerp(14,46,easeOut(rp));
+  const rpe=$('rp'); rpe.style.width=rpe.style.height=2*r+'px'; rpe.style.left=rpe.style.top=-r+'px';
+  rpe.style.opacity=t>=tt?(1-rp):0;
+}
+// tab switching with a horizontal slide (Todos on the left, Settings on the right)
+function nav(t){
+  const segs=[[3.05,0.38,1],[3.9,0.38,0],[18.2,0.38,1],[18.9,0.38,0]];
+  let p=0; // 0 = Todos, 1 = Settings
+  for(const [a,d,to] of segs){ if(t<a) break; const q=ease(prog(t,a,d)); p=to?q:1-q; }
+  $('list').style.display='block'; $('home').style.display='block';
+  $('list').style.transform=`translateX(${-100*p}%)`; $('home').style.transform=`translateX(${100-100*p}%)`;
+  const onS=p>0.5;
+  $('tabT').classList.toggle('on',!onS); $('tabS').classList.toggle('on',onS);
+  $('ind').style.left=`calc(${lerp(25,75,p)}% - 14px)`;
+}
+function items(t){
+  let n=0, times;
+  if(t<4) times=[1.32,1.87,2.42];
+  else if(t<16.9) times=[99,99,99];
+  else times=[17.17,17.47,17.77];
+  let h='';
+  times.forEach((ti,i)=>{ if(t>=ti){ const p=easeOut(prog(t,ti,0.25));
+    h+=`<div class="item" style="opacity:${p};transform:translateY(${(1-p)*-8}px)"><span class="cb"></span>Task ${i+1}</div>`;}});
+  $('items').innerHTML=h;
+  const m=$('msg'); const mi=prog(t,4.15,0.2), mo=1-prog(t,16.6,0.3);
+  m.style.opacity=Math.min(mi,mo);
+  const sh=t>=4.2&&t<4.7?Math.sin((t-4.2)*50)*6*(1-prog(t,4.2,0.5)):0;
+  m.style.transform=`translateX(${sh}px)`;
+  const ok=$('ok'); const op=easeOut(prog(t,19.4,0.35)); ok.style.opacity=op; ok.style.transform=`translateY(${(1-op)*12}px) scale(${0.96+0.04*op})`;
+  const to=$('toast'); to.style.opacity=Math.min(prog(t,16.55,0.2),1-prog(t,17.0,0.25));
+}
+// terminal
+const PROMPT="Todos vanish after I switch tabs. Find the cause and fix it.";
+const SP="⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
+function term(t){
+  const blink=Math.floor(t*2.2)%2===0;
+  // input box
+  let inp='<b>›</b>';
+  if(t<6.1) inp+='<span class="ph">Ask your agent…</span>'+(t>=5.6&&blink?'<span class="cur"></span>':'');
+  else if(t<8.75){ const n=Math.min(PROMPT.length,Math.floor(prog(t,6.1,2.3)*PROMPT.length)); inp+=PROMPT.slice(0,n)+(n<PROMPT.length||blink?'<span class="cur"></span>':''); }
+  else inp+='<span class="ph">Ask your agent…</span>';
+  $('input').innerHTML=inp;
+  $('input').style.borderColor=t>=5.6&&t<8.75?'#6366f1':'#343946';
+  const k=$('key'); const kp=prog(t,8.45,0.15); k.style.opacity=t<8.45?0:Math.min(kp,1-prog(t,9.0,0.2));
+  k.style.transform=`translateY(${t>=8.7&&t<8.85?3:0}px)`; k.style.boxShadow=t>=8.7&&t<8.85?'0 0 0 #9aa3b2':'0 3px 0 #9aa3b2';
+  // transcript lines: [appearTime, html]
+  const hl=t>=11.9?' hl':'';
+  const spin=t<10.1?`<span class="tool">${SP[Math.floor(t*12)%SP.length]}</span>`:'<span class="g">●</span>';
+  const L=[
+    [8.8,`<span class="u"><b>›</b> ${PROMPT}</span>`],
+    [8.8,''],
+    [9.2,`${spin} <span class="tool"><span class="nm">riverpod_devtools_mcp</span> · get_riverpod_logs</span>`],
+    [10.2,`<span class="m">  ⎿ </span><span class="nm2">todoListProvider</span>`],
+    [10.4,`<span class="m">      updated   [Task 1, Task 2, Task 3]</span>`],
+    [10.65,`      <span class="r${hl}">disposed                  </span>`],
+    [10.9,`      <span class="r${hl}">added     []              </span>`],
+    [10.7,''],
+    [12.9,`<span class="dot">●</span> Found it: leaving the tab <span class="r">disposed</span> todoListProvider,`],
+    [13.1,`  so it came back empty. It's <span class="r">autoDispose</span>.`],
+    [13.1,''],
+    [14.5,`<span class="g">●</span> <span class="tool"><span class="nm">Update</span>(lib/pages/todo_page.dart)</span>`],
+    [14.8,`<span class="r dfr">  - NotifierProvider.autoDispose&lt;TodoList, List&lt;Todo&gt;&gt;(</span>`],
+    [14.95,`<span class="g dfg">  + NotifierProvider&lt;TodoList, List&lt;Todo&gt;&gt;(</span>`],
+    [14.95,''],
+    [15.6,`<span class="dot">●</span> Fixed. Todos now survive switching tabs.`],
+  ];
+  let h='';
+  for(const [a,s] of L){ if(t>=a){ const p=easeOut(prog(t,a,0.22)); h+=`<div class="ln" style="opacity:${p};transform:translateX(${(1-p)*-6}px)">${s||' '}</div>`;} }
+  $('tx').innerHTML=h;
+}
+const CAPS=[[0,'Test your app as usual'],[2.85,'Switch tabs… <em>and come back</em>'],[4.2,'…and your todos are <em>gone</em>.'],[5.8,'Just ask your <em>AI agent</em>'],
+  [9.2,'It reads your <em>running app’s providers</em> via MCP'],[12.8,'Confirms the cause from live state — <em>no guessing</em>'],[14.4,'…then <em>fixes it</em>'],[16.4,'Verified in the app'],[20.9,null]];
+function caption(t){
+  let i=0; while(i<CAPS.length-1&&t>=CAPS[i+1][0]) i++;
+  const [a,txt]=CAPS[i], next=i<CAPS.length-1?CAPS[i+1][0]:99;
+  const c=$('cap');
+  if(!txt){c.style.opacity=0;return;}
+  c.innerHTML=txt;
+  const p=Math.min(easeOut(prog(t,a+(a===0?0.2:0.05),0.3)),1-prog(t,next-0.2,0.2));
+  c.style.opacity=p; c.style.transform=`translateY(${(1-p)*8}px)`;
+  const st=t<5.8?0:t<9.2?1:t<16.4?2:3;
+  [...$('steps').children].forEach((e,j)=>e.classList.toggle('on',j===st));
+}
+function end(t){ const p=ease(prog(t,21.0,0.6)); const e=$('end'); e.style.opacity=p;
+  e.style.transform=`scale(${0.98+0.02*p})`; }
+function callout(t){const c=$('callout');const p=easeOut(prog(t,12.0,0.35));const o=1-prog(t,13.8,0.3);c.style.opacity=Math.min(p,o);c.style.transform=`translateX(${(1-p)*-10}px)`;}
+function render(t){callout(t);cam(t);tap(t);nav(t);items(t);term(t);caption(t);end(t);}
+// hold the callout alone for 1s before the caption and the agent's answer arrive
+window.setT=t=>render(t<12.6?t:t<13.6?12.6:t-1.0); window.setT(0);
+</script></body></html>

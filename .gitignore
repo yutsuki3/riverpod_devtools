@@ -24,3 +24,7 @@ build_web/
 # the dependency-graph demo works out of the box.
 !example/lib/riverpod_dependencies.json
 !packages/riverpod_devtools/example/lib/riverpod_dependencies.json
+
+# MCP demo video: tool/mcp_demo/render.js writes it next to the GIF, but only
+# the GIF is committed (the MP4 is for web pages).
+docs/images/mcp_demo.mp4
