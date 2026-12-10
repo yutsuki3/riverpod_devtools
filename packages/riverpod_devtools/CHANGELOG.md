@@ -1,3 +1,16 @@
+## Unreleased
+
+- **The analyzer supports pub workspaces (#215).** Run in a workspace
+  member, `dart run riverpod_devtools:analyze` now also reads the `lib/` of
+  the workspace packages that member depends on (through `dependencies:`,
+  directly or through each other), so providers declared there and the
+  dependencies between them are in the one `riverpod_dependencies.json`.
+  Workspace packages it does not depend on are left out. Their locations
+  are relative to the member (`../core/lib/...`), `--watch` watches them
+  too, and the riverpod_generator version that decides `@riverpod` names
+  is read from the workspace root's `pubspec.lock`. Outside a workspace
+  nothing changes.
+
 ## 1.6.0
 
 - **MCP values keep their type and lose the nesting.** In the compact views

@@ -192,4 +192,115 @@ targets:
       expect(await analyzedNames(), ['counterPod']);
     });
   });
+
+  group('pub workspaces (#215)', () {
+    void write(String relative, String contents) {
+      File('${tempDir.path}/$relative')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(contents);
+    }
+
+    void member(String dir, {List<String> dependsOn = const []}) {
+      write('$dir/pubspec.yaml', '''
+name: ${dir.split('/').last}
+resolution: workspace
+dependencies:
+  riverpod: any
+${[for (final d in dependsOn) '  $d:'].join('\n')}
+''');
+    }
+
+    Future<Map<String, Map<String, dynamic>>> analyzeIn(String dir) async {
+      Directory.current = Directory('${tempDir.path}/$dir');
+      final result = await RiverpodAnalyzer().analyze();
+      expect(result.success, isTrue, reason: result.error ?? '');
+      final json = jsonDecode(File(result.outputPath).readAsStringSync())
+          as Map<String, dynamic>;
+      return {
+        for (final p in (json['providers'] as List).cast<Map<String, dynamic>>())
+          p['name'] as String: p,
+      };
+    }
+
+    List<String> depsOf(Map<String, dynamic> provider) => [
+          for (final d in provider['dependencies'] as List)
+            (d as Map)['providerName'] as String,
+        ];
+
+    setUp(() {
+      write('pubspec.yaml', '''
+name: ws
+workspace:
+  - packages/app
+  - packages/core
+  - packages/data
+  - packages/other_app
+''');
+      member('packages/app', dependsOn: ['data']);
+      member('packages/data', dependsOn: ['core']);
+      member('packages/core');
+      member('packages/other_app');
+      write('packages/app/lib/main.dart',
+          'final homeProvider = Provider((ref) => ref.watch(repoProvider));');
+      write('packages/data/lib/repo.dart',
+          'final repoProvider = Provider((ref) => ref.watch(configProvider));');
+      write('packages/core/lib/config.dart',
+          "final configProvider = Provider((ref) => 'x');");
+      write('packages/other_app/lib/main.dart',
+          'final homeProvider = Provider((ref) => 0);');
+    });
+
+    test('includes the workspace packages the app depends on, transitively',
+        () async {
+      final providers = await analyzeIn('packages/app');
+
+      expect(providers.keys.toSet(),
+          {'homeProvider', 'repoProvider', 'configProvider'});
+      expect(depsOf(providers['repoProvider']!), ['configProvider']);
+      // Relative to the app, so the committed JSON is the same everywhere.
+      expect((providers['configProvider']!['location'] as Map)['file'],
+          '../core/lib/config.dart');
+      expect((providers['homeProvider']!['location'] as Map)['file'],
+          'lib/main.dart');
+
+      final result = await RiverpodAnalyzer().analyze();
+      expect(result.workspacePackages, ['core', 'data']);
+      // other_app is not a dependency: its homeProvider must not clash.
+      expect(result.duplicateNames, isEmpty);
+    });
+
+    test('a member that depends on nothing analyzes only itself', () async {
+      final providers = await analyzeIn('packages/core');
+      expect(providers.keys, ['configProvider']);
+    });
+
+    test('glob entries in workspace: are expanded', () async {
+      write('pubspec.yaml', '''
+name: ws
+workspace:
+  - packages/*
+''');
+      final providers = await analyzeIn('packages/app');
+      expect(providers.keys.toSet(),
+          {'homeProvider', 'repoProvider', 'configProvider'});
+    });
+
+    test('generated names use the workspace root pubspec.lock', () async {
+      write('pubspec.lock', '''
+packages:
+  riverpod_generator:
+    version: "2.6.5"
+''');
+      write('packages/core/lib/counter.dart', '''
+@riverpod
+class CounterNotifier extends _\$CounterNotifier {
+  @override
+  int build() => 0;
+}
+''');
+      final providers = await analyzeIn('packages/app');
+      // 2.x keeps the Notifier suffix that 3.x strips.
+      expect(providers.keys, contains('counterNotifierProvider'));
+    });
+  });
 }

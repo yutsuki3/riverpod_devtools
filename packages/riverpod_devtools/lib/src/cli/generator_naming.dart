@@ -77,11 +77,17 @@ class GeneratorNaming {
   }
 
   /// Reads the riverpod_generator version from [projectRoot]'s
-  /// `pubspec.lock` (the current version when it cannot be found) and its
-  /// options from `build.yaml`.
-  factory GeneratorNaming.forProject(String projectRoot) {
+  /// `pubspec.lock`, else from [workspaceRoot]'s (a pub workspace keeps one
+  /// lock file, at its root), and the current version when neither has it;
+  /// its options come from [projectRoot]'s `build.yaml`.
+  factory GeneratorNaming.forProject(
+    String projectRoot, {
+    String? workspaceRoot,
+  }) {
     return GeneratorNaming.fromOptions(
-      majorVersion: _lockedMajorVersion(projectRoot) ?? 3,
+      majorVersion: _lockedMajorVersion(projectRoot) ??
+          (workspaceRoot == null ? null : _lockedMajorVersion(workspaceRoot)) ??
+          3,
       options: _buildYamlOptions(projectRoot),
     );
   }
