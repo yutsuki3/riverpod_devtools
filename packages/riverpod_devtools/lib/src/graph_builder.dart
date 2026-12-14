@@ -94,13 +94,23 @@ Map<String, Object?> buildDependencyGraph({
           'lib/riverpod_dependencies.json, then hot-restart.',
     ].join(' ');
   } else if (!registry.hasAnyData) {
-    edgesNote =
+    edgesNote = switch (registry.assetLoadError) {
+      final String error =>
         'No static dependency data is loaded, so "edges" is empty even if '
-        'dependencies exist in the code. In the Flutter app: run '
-        '`dart run riverpod_devtools:analyze`, load '
-        'lib/riverpod_dependencies.json in main() '
-        '(RiverpodDevToolsRegistry.instance.loadFromJson), add it to the '
-        'pubspec assets, then hot-restart.';
+            'dependencies exist in the code. loadFromAsset() could not read '
+            'the JSON from the app\'s assets: $error. In the Flutter app: '
+            'run `dart run riverpod_devtools:analyze`, list '
+            'lib/riverpod_dependencies.json under `flutter: assets:` in '
+            'pubspec.yaml, then restart the app.',
+      null =>
+        'No static dependency data is loaded, so "edges" is empty even if '
+            'dependencies exist in the code. In the Flutter app: run '
+            '`dart run riverpod_devtools:analyze`, list '
+            'lib/riverpod_dependencies.json under `flutter: assets:` in '
+            'pubspec.yaml, call '
+            '`await RiverpodDevToolsRegistry.instance.loadFromAsset();` in '
+            'main() before runApp(), then restart the app.',
+    };
   } else if (runtimeStatus.isNotEmpty &&
       runtimeStatus.keys.every((name) => !registry!.hasMetadata(name))) {
     edgesNote =

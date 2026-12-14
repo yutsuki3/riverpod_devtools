@@ -165,7 +165,7 @@ class _StaticAnalysisRequiredDropdownState
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Add this code before runApp() to load the JSON file',
+                                  'Await it before runApp() to load the JSON file',
                                   style: TextStyle(
                                     fontSize: 8,
                                     color: widget
@@ -212,47 +212,18 @@ class _StaticAnalysisRequiredDropdownState
                                         text: 'void main() async {\n'),
                                     const TextSpan(
                                         text:
-                                            '  WidgetsFlutterBinding.ensureInitialized();\n\n'),
-                                    const TextSpan(
-                                        text:
                                             '  // Load static dependencies\n'),
-                                    const TextSpan(text: '  try {\n'),
-                                    const TextSpan(text: '    final json = '),
-                                    TextSpan(
-                                      text: 'await rootBundle.loadString',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        color: widget
-                                            .theme.colorScheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                    const TextSpan(text: '(\n'),
+                                    const TextSpan(text: '  '),
                                     TextSpan(
                                       text:
-                                          '      \'lib/riverpod_dependencies.json\'',
+                                          'await RiverpodDevToolsRegistry.instance\n      .loadFromAsset()',
                                       style: TextStyle(
                                         fontWeight: FontWeight.bold,
                                         color: widget
                                             .theme.colorScheme.onSurfaceVariant,
                                       ),
                                     ),
-                                    const TextSpan(text: ',\n'),
-                                    const TextSpan(text: '    );\n'),
-                                    TextSpan(
-                                      text:
-                                          '    RiverpodDevToolsRegistry.instance\n        .loadFromJson(json)',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        color: widget
-                                            .theme.colorScheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                    const TextSpan(text: ';\n'),
-                                    const TextSpan(text: '  } catch (_) {\n'),
-                                    const TextSpan(
-                                        text:
-                                            '    // DevTools shows setup instructions\n'),
-                                    const TextSpan(text: '  }\n\n'),
+                                    const TextSpan(text: ';\n\n'),
                                     const TextSpan(
                                         text: '  runApp(ProviderScope(\n'),
                                     TextSpan(
@@ -275,7 +246,7 @@ class _StaticAnalysisRequiredDropdownState
                             ),
                             const CopyButton(
                               textToCopy:
-                                  'void main() async {\n  WidgetsFlutterBinding.ensureInitialized();\n\n  // Load static dependencies\n  try {\n    final json = await rootBundle.loadString(\n      \'lib/riverpod_dependencies.json\',\n    );\n    RiverpodDevToolsRegistry.instance\n        .loadFromJson(json);\n  } catch (_) {\n    // DevTools shows setup instructions\n  }\n\n  runApp(ProviderScope(\n    observers: [RiverpodDevToolsObserver()],\n    child: MyApp(),\n  ));\n}',
+                                  'void main() async {\n  // Load static dependencies\n  await RiverpodDevToolsRegistry.instance\n      .loadFromAsset();\n\n  runApp(ProviderScope(\n    observers: [RiverpodDevToolsObserver()],\n    child: MyApp(),\n  ));\n}',
                               size: 12,
                               tooltipMessage: 'Copy code',
                             ),

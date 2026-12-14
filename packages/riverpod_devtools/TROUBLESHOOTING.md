@@ -107,12 +107,7 @@
 2. Verify JSON loading in `main()` (must run before `runApp()`):
    ```dart
    void main() async {
-     WidgetsFlutterBinding.ensureInitialized();
-
-     final jsonString = await rootBundle.loadString(
-       'lib/riverpod_dependencies.json',
-     );
-     RiverpodDevToolsRegistry.instance.loadFromJson(jsonString);
+     await RiverpodDevToolsRegistry.instance.loadFromAsset();
 
      runApp(...);
    }

@@ -1,5 +1,9 @@
 import 'dart:convert' show jsonDecode;
 
+import 'package:flutter/foundation.dart' show debugPrint, kReleaseMode;
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/widgets.dart' show WidgetsFlutterBinding;
+
 import 'utils/list_utils.dart';
 
 /// Dependency type detected from static analysis
@@ -144,6 +148,9 @@ class RiverpodDevToolsRegistry {
   /// silently degrading to "no dependencies".
   String? _lastLoadError;
 
+  /// Why the most recent [loadFromAsset] could not read its asset, or null.
+  String? _lastAssetError;
+
   /// Register metadata for a provider
   ///
   /// This is typically called by generated code, not by user code.
@@ -206,6 +213,7 @@ class RiverpodDevToolsRegistry {
     _ambiguous.clear();
     _jsonNames.clear();
     _lastLoadError = null;
+    _lastAssetError = null;
   }
 
   /// Get the total number of registered providers
@@ -220,6 +228,57 @@ class RiverpodDevToolsRegistry {
   /// it succeeded or was never called. Use this to tell "the JSON was never
   /// loaded" apart from "the JSON was loaded but was malformed".
   String? get loadError => _lastLoadError;
+
+  /// Why the most recent [loadFromAsset] could not read its asset (usually:
+  /// it is not listed under `flutter: assets:` in pubspec.yaml), or null.
+  /// Cleared by a successful load.
+  String? get assetLoadError => _lastAssetError;
+
+  /// Where `dart run riverpod_devtools:analyze` writes its output, and the
+  /// asset [loadFromAsset] reads by default.
+  static const defaultAsset = 'lib/riverpod_dependencies.json';
+
+  /// Loads the analyzer's JSON from the app's assets: the one line `main()`
+  /// needs for the dependency graph.
+  ///
+  /// ```dart
+  /// void main() async {
+  ///   await RiverpodDevToolsRegistry.instance.loadFromAsset();
+  ///   runApp(ProviderScope(
+  ///     observers: [RiverpodDevToolsObserver()],
+  ///     child: const MyApp(),
+  ///   ));
+  /// }
+  /// ```
+  ///
+  /// It initializes the Flutter binding itself, and never throws: when the
+  /// asset is missing or unreadable it prints how to fix that, keeps the
+  /// reason in [assetLoadError] (the dependency graph's setup hint shows
+  /// it) and returns false. A file that fails to parse is reported as
+  /// [loadFromJson] reports it. Returns true when the data was loaded.
+  ///
+  /// Await it before `runApp()`: providers created before it completes
+  /// carry no dependencies in their first event.
+  ///
+  /// Does nothing in release builds, where nothing reads the data.
+  Future<bool> loadFromAsset([String asset = defaultAsset]) async {
+    if (kReleaseMode) return false;
+    WidgetsFlutterBinding.ensureInitialized();
+    final String json;
+    try {
+      json = await rootBundle.loadString(asset, cache: false);
+    } catch (e) {
+      _lastAssetError =
+          e.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+      debugPrint('riverpod_devtools: could not load $asset, so the '
+          'dependency graph is empty ($_lastAssetError). Run '
+          '`dart run riverpod_devtools:analyze` and list the file under '
+          '`flutter: assets:` in pubspec.yaml, then restart the app.');
+      return false;
+    }
+    loadFromJson(json);
+    return _lastLoadError == null;
+  }
 
   /// Get the timestamp when the JSON was last loaded (app startup time)
   ///
@@ -241,17 +300,8 @@ class RiverpodDevToolsRegistry {
   /// (providers [register]ed in code are kept). A file that fails to parse
   /// changes nothing and sets [loadError].
   ///
-  /// Example:
-  /// ```dart
-  /// void main() async {
-  ///   final jsonString = await rootBundle.loadString(
-  ///     'lib/riverpod_dependencies.json'
-  ///   );
-  ///   RiverpodDevToolsRegistry.instance.loadFromJson(jsonString);
-  ///
-  ///   runApp(...);
-  /// }
-  /// ```
+  /// To load the analyzer's file from the app's assets, use
+  /// [loadFromAsset], which calls this.
   void loadFromJson(String jsonString) {
     // Everything is parsed before anything changes, so a bad file leaves the
     // previous data as it was instead of a partial mix (#175).
@@ -328,6 +378,7 @@ class RiverpodDevToolsRegistry {
     _jsonGeneratedTimestamp = generatedAt;
     _lastLoadedTimestamp = DateTime.now();
     _lastLoadError = null;
+    _lastAssetError = null;
     if (_ambiguous.isNotEmpty) {
       // ignore: avoid_print
       print('Warning: riverpod_dependencies.json declares these provider '
