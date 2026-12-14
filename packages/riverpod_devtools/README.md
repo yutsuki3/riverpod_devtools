@@ -107,7 +107,9 @@ See [MCP.md](MCP.md) for the full setup. Before you use it, read [what it expose
     ```
 
     `dart run riverpod_devtools:analyze` lists the providers that need
-    one. At runtime Riverpod only knows a provider by its `name`. Without one,
+    one. Without it, only that provider's dependencies are missing: its
+    state, events and everything else still work, so an existing app can
+    add names gradually. At runtime Riverpod only knows a provider by its `name`. Without one,
     DevTools and the MCP tools show its type (`NotifierProvider<Counter, int>`),
     several providers of the same type share that label, and it cannot be
     matched to the analyzer's data, so its dependencies show as

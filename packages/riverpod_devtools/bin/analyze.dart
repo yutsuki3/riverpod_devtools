@@ -94,7 +94,9 @@ void _printSetupWarnings(AnalysisResult result) {
     // ignore: avoid_print
     print('⚠️  ${problems.length} provider(s) will show "Provider Name '
         'Mismatch": at runtime Riverpod knows a provider only by its '
-        '`name:`. Pass the name shown:');
+        '`name:`. Only their dependencies are affected (graph edges and '
+        '`triggeredBy`); everything else works, so fix them at your own '
+        'pace. Pass the name shown:');
     const shown = 10;
     for (final p in problems.take(shown)) {
       final given =
