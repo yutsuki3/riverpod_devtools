@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_devtools/riverpod_devtools.dart';
 import 'providers.dart';
@@ -29,17 +28,8 @@ final nameProvider = NotifierProvider<Name, String>(
 );
 
 void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-
-  // Load static dependencies from JSON
-  try {
-    final jsonString = await rootBundle.loadString(
-      'lib/riverpod_dependencies.json',
-    );
-    RiverpodDevToolsRegistry.instance.loadFromJson(jsonString);
-  } catch (e) {
-    // Silently fail - DevTools extension will show setup instructions
-  }
+  // Load the static dependencies (`dart run riverpod_devtools:analyze`).
+  await RiverpodDevToolsRegistry.instance.loadFromAsset();
 
   runApp(
     ProviderScope(

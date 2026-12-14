@@ -72,25 +72,13 @@ See [MCP.md](MCP.md) for the full setup. Before you use it, read [what it expose
 
     ```dart
     import 'package:flutter/material.dart';
-    import 'package:flutter/services.dart' show rootBundle;
     import 'package:flutter_riverpod/flutter_riverpod.dart';
     import 'package:riverpod_devtools/riverpod_devtools.dart';
 
     void main() async {
-      WidgetsFlutterBinding.ensureInitialized();
-
-      // Load static dependencies (required for dependency graph)
-      try {
-        final jsonString = await rootBundle.loadString(
-          'lib/riverpod_dependencies.json',
-        );
-        RiverpodDevToolsRegistry.instance.loadFromJson(jsonString);
-      } catch (e) {
-        // The asset is missing or unreadable. Log the reason instead of
-        // swallowing it silently — otherwise the dependency graph is just
-        // empty with no hint as to why.
-        debugPrint('riverpod_devtools: could not load dependency data: $e');
-      }
+      // Load static dependencies (only the dependency graph needs them).
+      // Never throws: if the file is missing, it prints how to fix that.
+      await RiverpodDevToolsRegistry.instance.loadFromAsset();
 
       runApp(
         ProviderScope(
@@ -185,7 +173,7 @@ The Provider Details panel shows one of the following for dependencies:
 Version 0.5.0 removes runtime-based dependency detection. If you relied on dependencies appearing without running the analyzer:
 
 1. Run `dart run riverpod_devtools:analyze`
-2. Load `lib/riverpod_dependencies.json` via `RiverpodDevToolsRegistry.instance.loadFromJson()`
+2. Load `lib/riverpod_dependencies.json` with `await RiverpodDevToolsRegistry.instance.loadFromAsset()` before `runApp()`
 3. Add the JSON file to your `pubspec.yaml` assets
 
 Event log and state inspection continue to work with only `RiverpodDevToolsObserver()` — the dependency graph requires static analysis.

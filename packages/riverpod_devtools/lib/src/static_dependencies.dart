@@ -144,6 +144,9 @@ class RiverpodDevToolsRegistry {
   /// silently degrading to "no dependencies".
   String? _lastLoadError;
 
+  /// Why the most recent `loadFromAsset()` could not read its asset, or null.
+  String? _lastAssetError;
+
   /// Register metadata for a provider
   ///
   /// This is typically called by generated code, not by user code.
@@ -206,6 +209,7 @@ class RiverpodDevToolsRegistry {
     _ambiguous.clear();
     _jsonNames.clear();
     _lastLoadError = null;
+    _lastAssetError = null;
   }
 
   /// Get the total number of registered providers
@@ -220,6 +224,22 @@ class RiverpodDevToolsRegistry {
   /// it succeeded or was never called. Use this to tell "the JSON was never
   /// loaded" apart from "the JSON was loaded but was malformed".
   String? get loadError => _lastLoadError;
+
+  /// Why the most recent `loadFromAsset()` could not read its asset (usually:
+  /// it is not listed under `flutter: assets:` in pubspec.yaml), or null.
+  /// Cleared by a successful load.
+  String? get assetLoadError => _lastAssetError;
+
+  /// Where `dart run riverpod_devtools:analyze` writes its output, and the
+  /// asset `loadFromAsset()` reads by default.
+  static const defaultAsset = 'lib/riverpod_dependencies.json';
+
+  /// Records why `loadFromAsset()` could not read its asset, for
+  /// [assetLoadError]. Called by `loadFromAsset()`, which lives in
+  /// `dependency_asset.dart` because it needs Flutter, and this file must
+  /// not: the analyzer CLI and the MCP process import it and run without
+  /// `dart:ui`.
+  void recordAssetLoadError(String reason) => _lastAssetError = reason;
 
   /// Get the timestamp when the JSON was last loaded (app startup time)
   ///
@@ -241,17 +261,8 @@ class RiverpodDevToolsRegistry {
   /// (providers [register]ed in code are kept). A file that fails to parse
   /// changes nothing and sets [loadError].
   ///
-  /// Example:
-  /// ```dart
-  /// void main() async {
-  ///   final jsonString = await rootBundle.loadString(
-  ///     'lib/riverpod_dependencies.json'
-  ///   );
-  ///   RiverpodDevToolsRegistry.instance.loadFromJson(jsonString);
-  ///
-  ///   runApp(...);
-  /// }
-  /// ```
+  /// To load the analyzer's file from the app's assets, use
+  /// `loadFromAsset()`, which calls this.
   void loadFromJson(String jsonString) {
     // Everything is parsed before anything changes, so a bad file leaves the
     // previous data as it was instead of a partial mix (#175).
@@ -328,6 +339,7 @@ class RiverpodDevToolsRegistry {
     _jsonGeneratedTimestamp = generatedAt;
     _lastLoadedTimestamp = DateTime.now();
     _lastLoadError = null;
+    _lastAssetError = null;
     if (_ambiguous.isNotEmpty) {
       // ignore: avoid_print
       print('Warning: riverpod_dependencies.json declares these provider '

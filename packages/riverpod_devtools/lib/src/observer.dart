@@ -74,24 +74,16 @@ const redactionFailedPlaceholder = '<redaction failed>';
 /// In debug mode on native platforms, it also starts a local HTTP server
 /// (the first free port in 8788–8797) so that MCP tools can read the event log.
 ///
-/// **Important**: This observer requires static dependency analysis via the CLI tool.
-/// Run `dart run riverpod_devtools:analyze` to generate dependency metadata.
+/// The dependency graph also needs static analysis: run
+/// `dart run riverpod_devtools:analyze`, list `lib/riverpod_dependencies.json`
+/// under `flutter: assets:` in pubspec.yaml, and load it before `runApp()`.
+/// Everything else works without it.
 ///
 /// Usage:
 /// ```dart
 /// void main() async {
-///   WidgetsFlutterBinding.ensureInitialized();
-///
-///   // Load static dependencies
-///   try {
-///     final jsonString = await rootBundle.loadString('lib/riverpod_dependencies.json');
-///     RiverpodDevToolsRegistry.instance.loadFromJson(jsonString);
-///   } catch (e) {
-///     // The asset is missing or unreadable. Log the reason instead of
-///     // swallowing it silently — DevTools/MCP will otherwise just show an
-///     // empty dependency graph with no hint as to why.
-///     debugPrint('riverpod_devtools: could not load dependency data: $e');
-///   }
+///   // Optional: only the dependency graph needs it.
+///   await RiverpodDevToolsRegistry.instance.loadFromAsset();
 ///
 ///   runApp(
 ///     ProviderScope(

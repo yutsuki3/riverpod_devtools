@@ -9,6 +9,7 @@ import '../utils/coerce_int.dart';
 import 'app_discovery_cache.dart';
 import 'app_request.dart';
 import 'compact.dart';
+import 'graph_freshness.dart';
 import 'response_status.dart';
 
 /// What to check when no app answers: shared by every "not found /
@@ -218,7 +219,8 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
         'changes". A family is one node ("instances" counts the live ones). '
         'Edges come from static analysis, so the app must have '
         'loaded riverpod_dependencies.json (dart run riverpod_devtools:'
-        'analyze).',
+        'analyze). "edgesNote" says why edges may be missing: no data '
+        'loaded, or data out of date with the code.',
     inputSchema: Schema.object(
       properties: {
         'port': _portProperty,
@@ -572,18 +574,24 @@ base class RiverpodDevToolsMcpServer extends MCPServer with ToolsSupport {
     );
   }
 
+  /// Whether the dependency JSON next to the code this process was started
+  /// in still matches it.
+  final _graphFreshness = GraphFreshness();
+
   FutureOr<CallToolResult> _getDependencyGraph(CallToolRequest request) async {
     final (port, err) = await _resolvePort(request);
     if (err != null) return err;
     final full = (request.arguments ?? const {})['view'] == 'full';
+    final disk = await _graphFreshness.check();
     return _request(
       port!,
       'GET',
       '/graph',
       queryParameters: _providerQuery(request),
       (body) => _reshaped(body, (decoded) {
-        if (decoded is! Map || full) return decoded;
-        return compactGraph(decoded.cast<Object?, Object?>());
+        if (decoded is! Map) return decoded;
+        final graph = withFreshnessNote(decoded.cast<Object?, Object?>(), disk);
+        return full ? graph : compactGraph(graph);
       }),
     );
   }

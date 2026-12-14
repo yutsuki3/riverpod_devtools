@@ -1,3 +1,24 @@
+## Unreleased
+
+- **Loading the dependency graph's data is one line.**
+  `await RiverpodDevToolsRegistry.instance.loadFromAsset();` in `main()`
+  replaces the `rootBundle.loadString` / `loadFromJson` / `try`-`catch`
+  block the setup asked for. It initializes the Flutter binding itself,
+  never throws, and does nothing in release builds. When
+  `lib/riverpod_dependencies.json` is not in the app's assets, it prints
+  how to fix that, and the MCP dependency graph's `edgesNote` says so
+  instead of a generic hint. `loadFromJson` works as before, and the
+  README, the examples and the DevTools setup instructions now show the
+  one line.
+- **The MCP dependency graph says when its data is out of date.**
+  `get_dependency_graph` compares `lib/riverpod_dependencies.json` with the
+  code in the directory the MCP server was started in, using the analyzer's
+  own (syntax-only) parse, and its `edgesNote` says when the file no longer
+  matches the code's providers and dependencies, so `edges` and
+  `triggeredBy` may be wrong, and when the app is still running with an
+  older file than the one on disk. Code that only moved is not reported,
+  and the check is cached until a file changes.
+
 ## 1.7.0
 
 - **The analyzer supports pub workspaces (#215).** Run in a workspace
