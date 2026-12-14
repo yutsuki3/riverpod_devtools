@@ -1,9 +1,5 @@
 import 'dart:convert' show jsonDecode;
 
-import 'package:flutter/foundation.dart' show debugPrint, kReleaseMode;
-import 'package:flutter/services.dart' show rootBundle;
-import 'package:flutter/widgets.dart' show WidgetsFlutterBinding;
-
 import 'utils/list_utils.dart';
 
 /// Dependency type detected from static analysis
@@ -148,7 +144,7 @@ class RiverpodDevToolsRegistry {
   /// silently degrading to "no dependencies".
   String? _lastLoadError;
 
-  /// Why the most recent [loadFromAsset] could not read its asset, or null.
+  /// Why the most recent `loadFromAsset()` could not read its asset, or null.
   String? _lastAssetError;
 
   /// Register metadata for a provider
@@ -229,56 +225,21 @@ class RiverpodDevToolsRegistry {
   /// loaded" apart from "the JSON was loaded but was malformed".
   String? get loadError => _lastLoadError;
 
-  /// Why the most recent [loadFromAsset] could not read its asset (usually:
+  /// Why the most recent `loadFromAsset()` could not read its asset (usually:
   /// it is not listed under `flutter: assets:` in pubspec.yaml), or null.
   /// Cleared by a successful load.
   String? get assetLoadError => _lastAssetError;
 
   /// Where `dart run riverpod_devtools:analyze` writes its output, and the
-  /// asset [loadFromAsset] reads by default.
+  /// asset `loadFromAsset()` reads by default.
   static const defaultAsset = 'lib/riverpod_dependencies.json';
 
-  /// Loads the analyzer's JSON from the app's assets: the one line `main()`
-  /// needs for the dependency graph.
-  ///
-  /// ```dart
-  /// void main() async {
-  ///   await RiverpodDevToolsRegistry.instance.loadFromAsset();
-  ///   runApp(ProviderScope(
-  ///     observers: [RiverpodDevToolsObserver()],
-  ///     child: const MyApp(),
-  ///   ));
-  /// }
-  /// ```
-  ///
-  /// It initializes the Flutter binding itself, and never throws: when the
-  /// asset is missing or unreadable it prints how to fix that, keeps the
-  /// reason in [assetLoadError] (the dependency graph's setup hint shows
-  /// it) and returns false. A file that fails to parse is reported as
-  /// [loadFromJson] reports it. Returns true when the data was loaded.
-  ///
-  /// Await it before `runApp()`: providers created before it completes
-  /// carry no dependencies in their first event.
-  ///
-  /// Does nothing in release builds, where nothing reads the data.
-  Future<bool> loadFromAsset([String asset = defaultAsset]) async {
-    if (kReleaseMode) return false;
-    WidgetsFlutterBinding.ensureInitialized();
-    final String json;
-    try {
-      json = await rootBundle.loadString(asset, cache: false);
-    } catch (e) {
-      _lastAssetError =
-          e.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
-      debugPrint('riverpod_devtools: could not load $asset, so the '
-          'dependency graph is empty ($_lastAssetError). Run '
-          '`dart run riverpod_devtools:analyze` and list the file under '
-          '`flutter: assets:` in pubspec.yaml, then restart the app.');
-      return false;
-    }
-    loadFromJson(json);
-    return _lastLoadError == null;
-  }
+  /// Records why `loadFromAsset()` could not read its asset, for
+  /// [assetLoadError]. Called by `loadFromAsset()`, which lives in
+  /// `dependency_asset.dart` because it needs Flutter, and this file must
+  /// not: the analyzer CLI and the MCP process import it and run without
+  /// `dart:ui`.
+  void recordAssetLoadError(String reason) => _lastAssetError = reason;
 
   /// Get the timestamp when the JSON was last loaded (app startup time)
   ///
@@ -301,7 +262,7 @@ class RiverpodDevToolsRegistry {
   /// changes nothing and sets [loadError].
   ///
   /// To load the analyzer's file from the app's assets, use
-  /// [loadFromAsset], which calls this.
+  /// `loadFromAsset()`, which calls this.
   void loadFromJson(String jsonString) {
     // Everything is parsed before anything changes, so a bad file leaves the
     // previous data as it was instead of a partial mix (#175).
