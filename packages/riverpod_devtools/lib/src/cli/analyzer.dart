@@ -78,7 +78,8 @@ Map<String, List<String>> duplicateProviderNames(
 }
 
 class RiverpodAnalyzer {
-  static const String _outputFileName = 'riverpod_dependencies.json';
+  /// The file the analyzer writes, under `lib/`.
+  static const String outputFileName = 'riverpod_dependencies.json';
 
   /// The dependency-JSON format version (not the package version).
   static const String formatVersion = '1.0.0';
@@ -99,31 +100,11 @@ class RiverpodAnalyzer {
         );
       }
 
-      final (:packages, :workspaceRoot) = packagesToAnalyze(currentDir.path);
-
-      // Resolved once every file is in: a notifier class or a static field
-      // may be declared in another file (or workspace package) than the one
-      // that uses it.
-      final index = ProviderIndex();
-      for (final package in packages) {
-        // Each package's @riverpod names follow its own build.yaml.
-        final naming = GeneratorNaming.forProject(
-          package.root,
-          workspaceRoot: workspaceRoot,
-        );
-        for (final file in await _sourceFiles(package.root)) {
-          _analyzeFile(
-            file,
-            _projectRelativePath(file.path, currentDir.path),
-            naming,
-            index,
-          );
-        }
-      }
-      final allMetadata = index.resolve();
+      final (metadata: allMetadata, :packages) =
+          await collect(currentDir.path);
 
       // Generate JSON
-      final outputPath = path.join(libDir.path, _outputFileName);
+      final outputPath = path.join(libDir.path, outputFileName);
       final outputFile = File(outputPath);
       final previous =
           await outputFile.exists() ? await outputFile.readAsString() : null;
@@ -157,6 +138,35 @@ class RiverpodAnalyzer {
         error: e.toString(),
       );
     }
+  }
+
+  /// The providers and dependencies in [projectRoot]'s `lib/` and in the
+  /// workspace packages it depends on: what [analyze] writes, without
+  /// writing it. Locations are relative to [projectRoot].
+  Future<({List<ProviderMetadata> metadata, List<SourcePackage> packages})>
+      collect(String projectRoot) async {
+    final (:packages, :workspaceRoot) = packagesToAnalyze(projectRoot);
+
+    // Resolved once every file is in: a notifier class or a static field
+    // may be declared in another file (or workspace package) than the one
+    // that uses it.
+    final index = ProviderIndex();
+    for (final package in packages) {
+      // Each package's @riverpod names follow its own build.yaml.
+      final naming = GeneratorNaming.forProject(
+        package.root,
+        workspaceRoot: workspaceRoot,
+      );
+      for (final file in await _sourceFiles(package.root)) {
+        _analyzeFile(
+          file,
+          _projectRelativePath(file.path, projectRoot),
+          naming,
+          index,
+        );
+      }
+    }
+    return (metadata: index.resolve(), packages: packages);
   }
 
   /// The authored `.dart` files under [packageRoot]'s `lib/` (generated
