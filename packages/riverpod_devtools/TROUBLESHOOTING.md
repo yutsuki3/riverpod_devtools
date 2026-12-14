@@ -230,15 +230,19 @@ in a sibling package (or the dependencies between them) are not in the graph.
    )
    ```
 
-2. Restart DevTools:
+2. Check that the extension is enabled. DevTools asks before it runs an
+   extension from a package: if you dismissed or declined that, enable
+   **riverpod_devtools** from the DevTools extensions menu.
+
+3. Restart DevTools:
    - Close DevTools
    - Hot restart the app
    - Reopen DevTools
 
-3. Check DevTools version:
+4. Check the Flutter version:
    ```bash
    flutter --version
-   # Ensure using Flutter 3.0 or later
+   # riverpod_devtools needs Flutter 3.32 or later
    ```
 
 ### No events appearing in DevTools

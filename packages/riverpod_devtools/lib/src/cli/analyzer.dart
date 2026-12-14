@@ -10,6 +10,7 @@ import 'package:path/path.dart' as path;
 import '../builder/provider_metadata.dart';
 import 'generator_naming.dart';
 import 'provider_index.dart';
+import 'setup_check.dart';
 import 'workspace.dart';
 
 export 'generator_naming.dart' show GeneratorNaming;
@@ -30,6 +31,15 @@ class AnalysisResult {
   /// included, because the project depends on them (#215).
   final List<String> workspacePackages;
 
+  /// Hand-written providers whose runtime name will not match the JSON.
+  final List<NamingProblem> namingProblems;
+
+  /// Whether pubspec.yaml lists the JSON as an asset (null: unreadable).
+  final bool? assetDeclared;
+
+  /// Whether the code calls `loadFromAsset(` or `loadFromJson(`.
+  final bool loadsData;
+
   AnalysisResult({
     required this.success,
     required this.providerCount,
@@ -38,6 +48,9 @@ class AnalysisResult {
     this.error,
     this.duplicateNames = const {},
     this.workspacePackages = const [],
+    this.namingProblems = const [],
+    this.assetDeclared,
+    this.loadsData = true,
   });
 }
 
@@ -100,7 +113,7 @@ class RiverpodAnalyzer {
         );
       }
 
-      final (metadata: allMetadata, :packages) =
+      final (metadata: allMetadata, :packages, :namingProblems) =
           await collect(currentDir.path);
 
       // Generate JSON
@@ -128,6 +141,12 @@ class RiverpodAnalyzer {
         workspacePackages: [
           for (final package in packages.skip(1)) package.name ?? package.root,
         ],
+        namingProblems: namingProblems,
+        assetDeclared: declaresAsset(currentDir.path, 'lib/$outputFileName'),
+        loadsData: loadsDependencyData([
+          for (final package in packages)
+            ...await _sourceFiles(package.root),
+        ]),
       );
     } catch (e) {
       return AnalysisResult(
@@ -143,8 +162,12 @@ class RiverpodAnalyzer {
   /// The providers and dependencies in [projectRoot]'s `lib/` and in the
   /// workspace packages it depends on: what [analyze] writes, without
   /// writing it. Locations are relative to [projectRoot].
-  Future<({List<ProviderMetadata> metadata, List<SourcePackage> packages})>
-      collect(String projectRoot) async {
+  Future<
+      ({
+        List<ProviderMetadata> metadata,
+        List<SourcePackage> packages,
+        List<NamingProblem> namingProblems,
+      })> collect(String projectRoot) async {
     final (:packages, :workspaceRoot) = packagesToAnalyze(projectRoot);
 
     // Resolved once every file is in: a notifier class or a static field
@@ -166,7 +189,11 @@ class RiverpodAnalyzer {
         );
       }
     }
-    return (metadata: index.resolve(), packages: packages);
+    return (
+      metadata: index.resolve(),
+      packages: packages,
+      namingProblems: index.namingProblems(),
+    );
   }
 
   /// The authored `.dart` files under [packageRoot]'s `lib/` (generated
@@ -235,9 +262,11 @@ class RiverpodAnalyzer {
     return const JsonEncoder.withIndent('  ').convert(jsonMap);
   }
 
-  Future<void> watch() async {
-    // Initial analysis
-    await analyze();
+  /// Re-analyzes on every source change. [analyzeFirst]: whether to run
+  /// [analyze] once before watching (the CLI does it itself, to print the
+  /// result).
+  Future<void> watch({bool analyzeFirst = true}) async {
+    if (analyzeFirst) await analyze();
 
     final currentDir = Directory.current;
     final libDir = Directory(path.join(currentDir.path, 'lib'));
@@ -333,6 +362,8 @@ class ProviderVisitor extends RecursiveAstVisitor<void> {
         enclosingClass: isStatic ? _enclosingTypeName(node) : null,
         isStatic: isStatic,
         explicitName: isStatic ? _nameArgument(initializer) : null,
+        declaredByHand: true,
+        runtimeName: _runtimeName(initializer),
         notifierClasses: providerType.endsWith('NotifierProvider')
             ? _notifierClasses(initializer)
             : const [],
@@ -351,6 +382,18 @@ class ProviderVisitor extends RecursiveAstVisitor<void> {
     for (final Object argument in provider.argumentList.arguments) {
       final match = _nameLiteral.firstMatch((argument as AstNode).toSource());
       if (match != null) return match.group(2);
+    }
+    return null;
+  }
+
+  /// The `name:` a hand-written provider passes to Riverpod, if any.
+  NameArgument? _runtimeName(MethodInvocation provider) {
+    for (final Object argument in provider.argumentList.arguments) {
+      if (_argumentLabel(argument) != 'name') continue;
+      final value = _argumentValue(argument);
+      return value is SimpleStringLiteral
+          ? NameArgument(value.value)
+          : NameArgument.nonLiteral;
     }
     return null;
   }

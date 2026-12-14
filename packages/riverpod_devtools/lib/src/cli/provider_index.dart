@@ -18,6 +18,8 @@ class PendingProvider {
     this.isStatic = false,
     this.explicitName,
     this.notifierClasses = const [],
+    this.declaredByHand = false,
+    this.runtimeName,
   });
 
   /// The variable, field or generated name.
@@ -39,7 +41,36 @@ class PendingProvider {
 
   /// Classes this provider creates as its notifier.
   final List<String> notifierClasses;
+
+  /// Whether it is a variable or field holding a provider, rather than one
+  /// `@riverpod` generates.
+  final bool declaredByHand;
+
+  /// For a hand-written provider, the `name:` it gives Riverpod: null when
+  /// it passes none, [NameArgument.nonLiteral] when it is not a string
+  /// literal. Unused for `@riverpod` providers, which the generator names.
+  final NameArgument? runtimeName;
 }
+
+/// A hand-written provider's `name:` argument, as far as a parse can tell.
+class NameArgument {
+  const NameArgument(this.literal);
+
+  /// A `name:` that is not a plain string literal: its value is unknown.
+  static const nonLiteral = NameArgument(null);
+
+  /// The string, or null for [nonLiteral].
+  final String? literal;
+}
+
+/// A hand-written provider whose runtime name will not be the one the
+/// analyzer records, so DevTools and MCP cannot match it to its
+/// dependencies (they show "Provider Name Mismatch").
+typedef NamingProblem = ({
+  String name,
+  String location,
+  String? givenName,
+});
 
 /// A class or mixin that `ref` calls may live in.
 class TypeSource {
@@ -80,6 +111,26 @@ class ProviderIndex {
     return [
       for (var i = 0; i < _providers.length; i++)
         _metadata(_providers[i], names[i], staticNames),
+    ];
+  }
+
+  /// The hand-written providers that pass no `name:`, or a different one
+  /// than the analyzer records for them. A `name:` that is not a string
+  /// literal is trusted.
+  List<NamingProblem> namingProblems() {
+    final names = _providerNames();
+    return [
+      for (var i = 0; i < _providers.length; i++)
+        if (_providers[i] case final PendingProvider p
+            when p.declaredByHand &&
+                p.runtimeName != NameArgument.nonLiteral &&
+                p.runtimeName?.literal != names[i])
+          (
+            name: names[i],
+            location:
+                '${p.filePath}:${p.lineInfo.getLocation(p.offset).lineNumber}',
+            givenName: p.runtimeName?.literal,
+          ),
     ];
   }
 
