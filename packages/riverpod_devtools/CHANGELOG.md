@@ -10,6 +10,18 @@
   instead of a generic hint. `loadFromJson` works as before, and the
   README, the examples and the DevTools setup instructions now show the
   one line.
+- **The analyzer lists what the dependency graph still needs.**
+  `dart run riverpod_devtools:analyze` (and `--watch`, which now prints its
+  first result) ends with the setup steps it finds missing: the
+  `flutter: assets:` entry in pubspec.yaml and a `loadFromAsset()` /
+  `loadFromJson()` call. It also lists the hand-written providers that pass
+  no `name:`, or another name than their variable, with the `name:` to add:
+  at runtime Riverpod knows a provider only by that name, so DevTools and
+  MCP showed them as "Provider Name Mismatch". `@riverpod` providers and a
+  `name:` that is not a string literal are not reported.
+- **Docs: enabling the extension.** The README and the troubleshooting
+  guide say that DevTools may ask to enable the extension, and the guide
+  gives the right minimum Flutter version (3.32, not 3.0).
 - **The MCP dependency graph says when its data is out of date.**
   `get_dependency_graph` compares `lib/riverpod_dependencies.json` with the
   code in the directory the MCP server was started in, using the analyzer's

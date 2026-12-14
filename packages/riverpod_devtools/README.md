@@ -106,7 +106,10 @@ See [MCP.md](MCP.md) for the full setup. Before you use it, read [what it expose
     );
     ```
 
-    At runtime Riverpod only knows a provider by its `name`. Without one,
+    `dart run riverpod_devtools:analyze` lists the providers that need
+    one. Without it, only that provider's dependencies are missing: its
+    state, events and everything else still work, so an existing app can
+    add names gradually. At runtime Riverpod only knows a provider by its `name`. Without one,
     DevTools and the MCP tools show its type (`NotifierProvider<Counter, int>`),
     several providers of the same type share that label, and it cannot be
     matched to the analyzer's data, so its dependencies show as
@@ -120,7 +123,10 @@ See [MCP.md](MCP.md) for the full setup. Before you use it, read [what it expose
 
 1.  Run your Flutter app.
 2.  Open Flutter DevTools (use the link printed in the terminal).
-3.  Look for the **"riverpod_devtools"** tab in DevTools.
+3.  Look for the **"riverpod_devtools"** tab in DevTools. The first time,
+    DevTools may ask whether to enable the extension: enable it. If the
+    tab is missing, see
+    [Troubleshooting](TROUBLESHOOTING.md#extension-not-showing-in-devtools).
 4.  Interact with your app and watch the events and state updates in the DevTools tab.
 
 ## Static Dependency Analysis (Required for Dependency Graph)
@@ -145,6 +151,9 @@ See [MCP.md](MCP.md) for the full setup. Before you use it, read [what it expose
    ```
 
    This will create a `lib/riverpod_dependencies.json` file with all your provider dependencies.
+   It also lists what is still missing for the graph: the pubspec asset
+   entry, the `loadFromAsset()` call, and hand-written providers whose
+   `name:` is missing or does not match their variable.
 
    In a [pub workspace](https://dart.dev/tools/pub/workspaces), run it in
    the app package: it also reads the workspace packages the app depends

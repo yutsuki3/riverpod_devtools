@@ -58,7 +58,7 @@ class GraphFreshness {
       if (fingerprint == _fingerprint) return _cached;
 
       final text = json.readAsStringSync();
-      final (:metadata, packages: _) =
+      final (:metadata, packages: _, namingProblems: _) =
           await RiverpodAnalyzer().collect(projectRoot);
       final state = DiskGraphState(
         projectRoot: projectRoot,

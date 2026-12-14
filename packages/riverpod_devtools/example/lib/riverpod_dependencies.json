@@ -6,7 +6,7 @@
       "dependencies": [],
       "location": {
         "file": "lib/main.dart",
-        "line": 14,
+        "line": 13,
         "column": 7
       }
     },
@@ -16,7 +16,7 @@
       "dependencies": [],
       "location": {
         "file": "lib/main.dart",
-        "line": 26,
+        "line": 25,
         "column": 7
       }
     },
@@ -120,6 +120,6 @@
       }
     }
   ],
-  "generatedAt": "2026-11-28T14:58:49.751242",
+  "generatedAt": "2026-12-14T14:32:10.554777",
   "version": "1.0.0"
 }
