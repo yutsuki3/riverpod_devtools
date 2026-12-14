@@ -1,4 +1,4 @@
-## Unreleased
+## 1.8.0
 
 - **Loading the dependency graph's data is one line.**
   `await RiverpodDevToolsRegistry.instance.loadFromAsset();` in `main()`
@@ -19,9 +19,6 @@
   at runtime Riverpod knows a provider only by that name, so DevTools and
   MCP showed them as "Provider Name Mismatch". `@riverpod` providers and a
   `name:` that is not a string literal are not reported.
-- **Docs: enabling the extension.** The README and the troubleshooting
-  guide say that DevTools may ask to enable the extension, and the guide
-  gives the right minimum Flutter version (3.32, not 3.0).
 - **The MCP dependency graph says when its data is out of date.**
   `get_dependency_graph` compares `lib/riverpod_dependencies.json` with the
   code in the directory the MCP server was started in, using the analyzer's
@@ -30,6 +27,9 @@
   `triggeredBy` may be wrong, and when the app is still running with an
   older file than the one on disk. Code that only moved is not reported,
   and the check is cached until a file changes.
+- **Docs: enabling the extension.** The README and the troubleshooting
+  guide say that DevTools may ask to enable the extension, and the guide
+  gives the right minimum Flutter version (3.32, not 3.0).
 
 ## 1.7.0
 
