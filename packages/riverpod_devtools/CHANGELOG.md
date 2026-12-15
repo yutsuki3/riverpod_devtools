@@ -1,3 +1,11 @@
+## Unreleased
+
+- **Docs.** The troubleshooting guide says what the analyzer and
+  `loadFromAsset()` now report when the dependency graph is not set up, and
+  that an unnamed provider only loses its own dependencies. MCP.md points
+  to the README's Getting started for the dependency JSON, not to the MCP
+  setup steps.
+
 ## 1.8.0
 
 - **Loading the dependency graph's data is one line.**

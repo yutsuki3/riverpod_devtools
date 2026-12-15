@@ -97,6 +97,11 @@
 - JSON file not loaded in `main()`
 - JSON file not declared in `pubspec.yaml` assets
 
+`dart run riverpod_devtools:analyze` ends with the steps it finds missing
+(the assets entry, the `loadFromAsset()` call), and `loadFromAsset()`
+prints the reason in the `flutter run` console when it cannot read the
+file.
+
 **Solutions**:
 
 1. Run the analyzer:
@@ -141,6 +146,11 @@
    ```dart
    final myProvider = Provider((ref) => 0, name: 'myProvider');
    ```
+
+   `dart run riverpod_devtools:analyze` lists every hand-written provider
+   whose `name:` is missing or differs, with the `name:` to add. Only those
+   providers lose their dependencies; everything else works, so they can
+   be fixed gradually.
 
 2. Re-run the analyzer after renaming providers:
    ```bash

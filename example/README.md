@@ -96,8 +96,10 @@ If you see **Static Analysis Required** in Provider Details:
 1. Ensure you ran the analyzer: `dart run riverpod_devtools:analyze`
 2. Check that `lib/riverpod_dependencies.json` exists
 3. Verify the JSON file is listed in `pubspec.yaml` assets
-4. Verify JSON loading is called in `main()` before `runApp()`
+4. Verify `await RiverpodDevToolsRegistry.instance.loadFromAsset();` runs in `main()` before `runApp()`
 5. Hot restart the app to reload the JSON
+
+The analyzer's output ends with the steps it finds missing.
 
 ### Analysis fails
 

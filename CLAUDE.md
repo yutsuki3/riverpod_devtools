@@ -24,7 +24,8 @@ packages/
     lib/src/observer.dart          # RiverpodDevToolsObserver (in-app entry point)
     lib/src/http_server_io.dart    # In-app HTTP server (debug only, ports 8788–8797)
     lib/src/mcp/                    # MCP server + compact.dart (payload reshaping)
-    lib/src/cli/                    # Static dependency analyzer (AST-based)
+    lib/src/cli/                    # Static dependency analyzer (AST-based) + setup checks
+    lib/src/dependency_asset.dart   # loadFromAsset() — the only registry code that needs Flutter
     bin/analyze.dart, bin/riverpod_devtools_mcp.dart  # Executables
     test/                           # Unit tests (strong coverage here)
   riverpod_devtools_extension/   # DevTools extension UI (Flutter web app)
@@ -83,6 +84,22 @@ Service extensions (DevTools UI): `ext.riverpod_devtools.command`,
 MCP tools: `list_riverpod_apps`, `get_riverpod_logs`, `get_provider_state`,
 `get_dependency_graph`, `get_provider_stats`, `invalidate_provider`,
 `set_provider_value`, `clear_riverpod_logs`.
+
+## Executables run without Flutter
+
+`bin/analyze.dart` and `bin/riverpod_devtools_mcp.dart` run on the Dart VM,
+with no `dart:ui`. Everything they import, directly or not, must stay free
+of `package:flutter`: `lib/src/cli/`, `lib/src/mcp/`, and
+`static_dependencies.dart` (the analyzer reaches it through
+`builder/provider_metadata.dart`). Flutter-only code for the registry goes
+in `dependency_asset.dart` (`loadFromAsset()`, an extension). Tests run
+under Flutter and would not notice, so `test/bin_imports_test.dart` walks
+both executables' imports and fails if one reaches Flutter.
+
+The MCP process also reads the code it is started next to:
+`lib/src/mcp/graph_freshness.dart` runs `RiverpodAnalyzer.collect()` (the
+same parse as `analyze`, no file written) to say in the graph's `edgesNote`
+when `riverpod_dependencies.json` is stale.
 
 ## The two packages do NOT share code
 
