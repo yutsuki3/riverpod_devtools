@@ -5,6 +5,9 @@
   that an unnamed provider only loses its own dependencies. MCP.md points
   to the README's Getting started for the dependency JSON, not to the MCP
   setup steps.
+- **Docs.** MCP.md's Security section says which option prevents what
+  (`readOnly` stops changes, not reads) and how a team can open the port
+  only for developers who opt in with `--dart-define`.
 
 ## 1.8.0
 

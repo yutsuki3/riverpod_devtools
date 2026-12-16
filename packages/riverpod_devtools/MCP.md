@@ -212,6 +212,26 @@ RiverpodDevToolsObserver(
 
 `redactValue` gets the provider's name (a family's name for its instances) and, for async providers, the data inside the `AsyncValue`, so loading / error states still show. Give secret providers a `name:`: unnamed ones are known only by their type. If the redactor throws, `<redaction failed>` is recorded instead of the value. Provider names, family arguments (`userProvider('<token>')`) and error messages are recorded as they are, so keep secrets out of them.
 
+Pick the option for what you need to prevent. `readOnly` stops changes, not reads: it hides nothing.
+
+| To prevent | Use |
+|---|---|
+| Other processes or apps changing provider state | `McpAccess.readOnly` |
+| Secrets being read, or sent to your AI provider | `redactValue` |
+| Opening a port at all | `McpAccess.disabled` |
+
+In a team, the observer is shared code, so its default applies to everyone's debug builds. To open the port only for developers who use MCP, set the access from a `--dart-define`:
+
+```dart
+RiverpodDevToolsObserver(
+  mcpAccess: const bool.fromEnvironment('RIVERPOD_MCP')
+      ? McpAccess.readWrite // or McpAccess.readOnly
+      : McpAccess.disabled,
+)
+```
+
+Then `flutter run --dart-define=RIVERPOD_MCP=true` turns MCP on for that run only. Everyone else opens no port, and DevTools keeps working for all.
+
 Report vulnerabilities as described in [SECURITY.md](https://github.com/yutsuki3/riverpod_devtools/blob/main/SECURITY.md).
 
 ## Troubleshooting

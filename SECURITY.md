@@ -22,7 +22,8 @@ server. By design:
 - It has no authentication. Other processes on the same machine (on Android,
   other apps on the same device) can read provider values and, with the
   default `McpAccess.readWrite`, invalidate or set providers. Apps can limit
-  this with `mcpAccess` and `redactValue`; see
+  this with `mcpAccess` and `redactValue` (`readOnly` stops changes, not
+  reads), or open the port only for developers who opt in; see
   [MCP.md](packages/riverpod_devtools/MCP.md#security).
 - There is no HTTP server or MCP access in profile or release builds, or on
   the web. Any way to reach one there would be a vulnerability. (DevTools
