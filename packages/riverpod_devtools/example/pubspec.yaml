@@ -9,6 +9,7 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_riverpod: '>=2.4.6 <4.0.0'
+  material_ui: ^1.14.0
   riverpod_devtools:
     path: ../
 
